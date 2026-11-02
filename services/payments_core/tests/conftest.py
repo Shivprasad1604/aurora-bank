@@ -47,7 +47,10 @@ from testcontainers.postgres import PostgresContainer
 
 SERVICE_DIR = Path(__file__).resolve().parents[1]
 TRUNCATE = (
-    "TRUNCATE payments.transfer_events, payments.transfers, payments.auth_challenges, "
+    "TRUNCATE fraud_ops.case_events, fraud_ops.case_actions, fraud_ops.approval_requests, "
+    "fraud_ops.alerts, fraud_ops.cases, fraud_ops.fraud_labels, fraud_ops.payee_reputation, "
+    "fraud_ops.staff_ref, fraud_ops.processed_events, "
+    "payments.transfer_events, payments.transfers, payments.auth_challenges, "
     "payments.payees, network.network_payments, network.external_accounts, "
     "payments.journal_entries, payments.journals, payments.holds, "
     "payments.idempotency_records, payments.notifications, payments.outbox, "

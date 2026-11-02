@@ -11,6 +11,7 @@ import sys
 from collections.abc import Awaitable, Callable
 
 import structlog
+from pbip_common.events import Streams
 from pbip_common.logging import configure_logging
 from pbip_common.outbox import OutboxRelay, run_relay_forever
 from sqlalchemy import text
@@ -19,7 +20,7 @@ from payments_core import __version__
 from payments_core.bootstrap import Container, build_container
 from payments_core.infrastructure import tables as t
 from payments_core.settings import get_settings
-from payments_core.workers.consumers import AuditWriter, ExternalPaymentSender
+from payments_core.workers.consumers import AlertRaiser, AuditWriter, ExternalPaymentSender
 
 log = structlog.get_logger(__name__)
 SCHEDULER_LOCK = 0x5343_4845_4455  # only one scheduler instance runs jobs
@@ -36,6 +37,14 @@ async def audit_writer(c: Container) -> None:
 
 async def network_sender(c: Container) -> None:
     await ExternalPaymentSender(c, f"sender-{socket.gethostname()}").run_forever()
+
+
+async def alert_raiser(c: Container) -> None:
+    host = socket.gethostname()
+    await asyncio.gather(
+        AlertRaiser(c, Streams.TRANSFERS, f"alerts-{host}").run_forever(),
+        AlertRaiser(c, Streams.ASSESSMENTS, f"alerts-{host}").run_forever(),
+    )
 
 
 async def network_settlement(c: Container) -> None:
@@ -64,6 +73,7 @@ async def scheduler(c: Container) -> None:
             _every(6 * 3600, "reconciliation", c.reconciliation.run),
             _every(60, "payee_activation", c.payees.activate_due),
             _every(5, "transfer_network_timeouts", c.transfers.expire_in_flight),
+            _every(60, "alert_sla_check", c.fraud_ops.check_slas),
         ]
         jobs.extend(c.extras.get("scheduled_jobs", []))
         await asyncio.gather(*jobs)
@@ -75,6 +85,7 @@ COMMANDS: dict[str, Callable[[Container], Awaitable[None]]] = {
     "scheduler": scheduler,
     "network-sender": network_sender,
     "network-settlement": network_settlement,
+    "alert-raiser": alert_raiser,
 }
 
 

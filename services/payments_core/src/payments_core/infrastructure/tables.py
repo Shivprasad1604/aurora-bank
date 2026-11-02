@@ -19,7 +19,7 @@ from sqlalchemy import (
     Table,
     Text,
 )
-from sqlalchemy.dialects.postgresql import INET, JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, INET, JSONB, UUID
 
 metadata = MetaData()
 P = "payments"
@@ -355,6 +355,144 @@ network_payments = Table(
     _ts("settled_at", True),
     schema="network",
 )
+
+FO = "fraud_ops"
+
+staff_ref = Table(
+    "staff_ref",
+    metadata,
+    Column("staff_id", String(64), primary_key=True),
+    Column("keycloak_sub", String(64), nullable=False, unique=True),
+    Column("display_name", String(120), nullable=False),
+    Column("roles", ARRAY(Text), nullable=False),
+    Column("queues", ARRAY(Text), nullable=False),
+    Column("linked_customer_id", UUID(as_uuid=True)),
+    _ts("created_at"),
+    schema=FO,
+)
+
+cases = Table(
+    "cases",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("customer_id", UUID(as_uuid=True), nullable=False),
+    Column("status", String(20), nullable=False),
+    Column("assignee_id", String(64)),
+    Column("priority", String(10), nullable=False),
+    Column("amount_at_risk_minor", BigInteger, nullable=False),
+    Column("outcome", String(12)),
+    Column("outcome_notes", String(2000)),
+    Column("closed_by", String(64)),
+    Column("approved_by", String(64)),
+    _ts("closed_at", True),
+    _ts("created_at"),
+    _ts("updated_at"),
+    Column("version", Integer, nullable=False),
+    schema=FO,
+)
+
+alerts = Table(
+    "alerts",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("customer_id", UUID(as_uuid=True), nullable=False),
+    Column("risk_assessment_id", UUID(as_uuid=True)),
+    Column("transfer_id", UUID(as_uuid=True)),
+    Column("subject_type", String(10), nullable=False),
+    Column("score", Integer, nullable=False),
+    Column("band", String(8)),
+    Column("reasons", JSONB, nullable=False),
+    Column("amount_minor", BigInteger, nullable=False),
+    Column("priority", String(10), nullable=False),
+    Column("status", String(12), nullable=False),
+    Column("queue", String(20), nullable=False),
+    Column("assigned_to", String(64)),
+    _ts("sla_pickup_due"),
+    _ts("sla_resolve_due"),
+    _ts("picked_up_at", True),
+    _ts("escalated_at", True),
+    _ts("resolve_breached_at", True),
+    Column("customer_response", String(10), nullable=False),
+    _ts("customer_responded_at", True),
+    Column("case_id", UUID(as_uuid=True)),
+    Column("source_event_id", UUID(as_uuid=True)),
+    _ts("resolved_at", True),
+    _ts("created_at"),
+    _ts("updated_at"),
+    Column("version", Integer, nullable=False),
+    schema=FO,
+)
+
+case_events = Table(
+    "case_events",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("case_id", UUID(as_uuid=True), nullable=False),
+    Column("type", String(40), nullable=False),
+    Column("actor_id", String(64), nullable=False),
+    Column("payload", JSONB, nullable=False),
+    _ts("occurred_at"),
+    schema=FO,
+)
+
+case_actions = Table(
+    "case_actions",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("case_id", UUID(as_uuid=True), nullable=False),
+    Column("action", String(20), nullable=False),
+    Column("params", JSONB, nullable=False),
+    Column("status", String(20), nullable=False),
+    Column("maker_id", String(64), nullable=False),
+    Column("checker_id", String(64)),
+    Column("idempotency_key", String(128)),
+    _ts("created_at"),
+    _ts("executed_at", True),
+    schema=FO,
+)
+
+fraud_labels = Table(
+    "fraud_labels",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("entity_type", String(12), nullable=False),
+    Column("entity_id", String(64), nullable=False),
+    Column("label", String(12), nullable=False),
+    Column("source", String(10), nullable=False),
+    Column("case_id", UUID(as_uuid=True)),
+    _ts("labelled_at"),
+    schema=FO,
+)
+
+payee_reputation = Table(
+    "payee_reputation",
+    metadata,
+    Column("account_number_hmac", String(64), primary_key=True),
+    Column("bank_code", String(11), primary_key=True),
+    Column("confirmed_reports", Integer, nullable=False),
+    _ts("last_reported_at", True),
+    Column("blocked", Boolean, nullable=False),
+    schema=FO,
+)
+
+fo_approvals = Table(
+    "approval_requests",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("kind", String(20), nullable=False),
+    Column("case_id", UUID(as_uuid=True), nullable=False),
+    Column("action_id", UUID(as_uuid=True)),
+    Column("summary", String(300), nullable=False),
+    Column("payload", JSONB, nullable=False),
+    Column("maker_id", String(64), nullable=False),
+    Column("status", String(10), nullable=False),
+    Column("checker_id", String(64)),
+    _ts("created_at"),
+    _ts("decided_at", True),
+    schema=FO,
+)
+
+fo_processed_events = processed_events_table(metadata, FO)
 
 outbox = outbox_table(metadata, P)
 processed_events = processed_events_table(metadata, P)

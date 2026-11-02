@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from payments_core.application.accounts.service import AccountsService
 from payments_core.application.audit.service import AuditService
 from payments_core.application.auth_challenges.service import ChallengeService
+from payments_core.application.fraud_ops.service import FraudOpsService
 from payments_core.application.idempotency.service import IdempotencyService
 from payments_core.application.ledger.service import HoldService, LedgerService
 from payments_core.application.notifications.service import NotificationsService
@@ -26,6 +27,7 @@ from payments_core.application.transfers.service import TransfersService
 from payments_core.infrastructure import (  # noqa: F401
     accounts_repository,
     audit_repository,
+    fraud_ops_repository,
     ledger_repository,
     onboarding_repository,
     payments_repositories,
@@ -67,6 +69,7 @@ class Container:
     idempotency: IdempotencyService
     payees: PayeesService
     transfers: TransfersService
+    fraud_ops: FraudOpsService
     http: httpx.AsyncClient
     dev_inbox: Any
     extras: dict[str, Any] = field(default_factory=dict)
@@ -158,6 +161,7 @@ def build_container(
         idempotency=IdempotencyService(uow, redis),
         payees=payees,
         transfers=transfers,
+        fraud_ops=FraudOpsService(uow, accounts, transfers, ledger, notifications),
         http=http,
         dev_inbox=dev_inbox,
     )

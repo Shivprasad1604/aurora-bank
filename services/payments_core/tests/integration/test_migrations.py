@@ -31,7 +31,7 @@ async def _columns(url: str) -> dict[str, set[str]]:
                 text(
                     "SELECT table_schema || '.' || table_name, column_name "
                     "FROM information_schema.columns "
-                    "WHERE table_schema IN ('payments', 'audit', 'network')"
+                    "WHERE table_schema IN ('payments', 'audit', 'network', 'fraud_ops')"
                 )
             )
         ).all()
