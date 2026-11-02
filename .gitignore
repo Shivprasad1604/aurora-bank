@@ -21,3 +21,7 @@ htmlcov/
 dist/
 infra/keycloak/dev-credentials.json
 reports/
+.import_linter_cache/
+.vscode/
+/compose.yaml
+/compose.debug.yaml
