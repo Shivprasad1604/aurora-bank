@@ -8,13 +8,13 @@ from hypothesis import strategies as st
 from pbip_common.errors import ValidationFailed
 from pbip_features import InMemoryStore, compute_features
 from pbip_features.replay import FIXTURE_ACCOUNT, replay_fixture
-from risk_engine.domain.rules import SEED_RULES, Rule, evaluate, feat, validate
+from risk_engine.domain.rules import DEFAULT_RULES, SEED_RULES, Rule, evaluate, feat, validate
 from risk_engine.domain.scoring import band_for, combine, reasons, run_rules
 
 FIXTURES = sorted(
     (Path(__file__).resolve().parents[4] / "tests" / "fixtures" / "fraud_scenarios").glob("*.json")
 )
-RULES = [Rule(id=r["rule_key"], **r) for r in SEED_RULES]
+RULES = [Rule(id=r["rule_key"], **r) for r in DEFAULT_RULES]
 
 
 def test_seed_rules_are_valid() -> None:

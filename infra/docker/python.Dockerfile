@@ -22,6 +22,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --package "${PACKAGE}" --python /usr/local/bin/python
 
 FROM base AS runtime
+# libgomp: OpenMP runtime required by LightGBM (risk_engine scoring).
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1     && rm -rf /var/lib/apt/lists/*
 RUN groupadd -g 10001 app && useradd -u 10001 -g app -m -s /usr/sbin/nologin app
 WORKDIR /app
 COPY --from=build --chown=app:app /app /app

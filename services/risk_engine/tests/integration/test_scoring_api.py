@@ -58,7 +58,7 @@ async def test_fixtures_via_api(
     out = r.json()
     assert out["band"] == fx["expected"]["rules_band"], out
     assert {x["code"] for x in out["reasons"]} & set(fx["expected"]["reason_codes_any"])
-    assert out["ruleset_version"] == 1 and out["model_version"] is None
+    assert out["ruleset_version"] == 2 and out["model_version"] is None
 
 
 async def _alias(c: Container, cid: str, payee_key: str, pid: str, acct: str) -> None:
@@ -114,7 +114,7 @@ async def test_assessment_persisted_and_explained(
         )
     ).json()
     assert ex["summary"].startswith("Risk score 1000 out of 1000, so the decision band is BLOCK")
-    assert "failed sign-in attempts" in ex["summary"]
+    assert "of your balance within an hour" in ex["summary"]
     relay = OutboxRelay(t.outbox, container.sessionmaker, container.redis, container.clock, "re")
     assert await relay.run_once() == 1
     env = EventEnvelope.from_stream_fields(
@@ -189,3 +189,34 @@ async def test_async_scoring_of_payee_add_and_login(container: Container, pg_url
     assert kinds == ["LOGIN", "PAYEE_ADD"]
     state = await container.store.load(cid, None, None, now.timestamp() + 1)
     assert "d1" in state.devices and state.last_city == "Pune"
+
+
+@pytest.mark.ac("UC10-AC5")
+async def test_case_outcomes_become_labels_and_reputation(container: Container) -> None:
+    from risk_engine.workers.consumers import on_case
+
+    tid = str(uuid.uuid4())
+    now = datetime(2026, 10, 28, 12, tzinfo=UTC)
+    closed = EventEnvelope(
+        event_type="CaseClosed",
+        occurred_at=now,
+        producer="pc",
+        payload={
+            "case_id": str(uuid.uuid4()),
+            "customer_id": str(uuid.uuid4()),
+            "outcome": "SCAM_APP",
+            "transfer_ids": [tid],
+            "payee_keys": ["hmac1:NOVA0001234"],
+            "closed_at": now.isoformat(),
+        },
+    )
+    await on_case(container, closed)
+    await on_case(container, closed)  # redelivery is ignored
+    async with container.engine.connect() as conn:
+        label = (
+            await conn.execute(
+                text("SELECT label, source FROM risk.fraud_labels WHERE entity_id = :t"), {"t": tid}
+            )
+        ).one()
+    assert tuple(label) == ("SCAM_APP", "ANALYST")
+    assert int(await container.redis.get("rf:rep:hmac1:NOVA0001234")) == 1

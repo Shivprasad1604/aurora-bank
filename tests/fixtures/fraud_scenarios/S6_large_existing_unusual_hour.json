@@ -32,7 +32,7 @@
     }
   ],
   "expected": {
-    "band": "STEP_UP",
+    "band": "HOLD",
     "label": "FRAUD_ATO",
     "reason_codes_any": [
       "R011"

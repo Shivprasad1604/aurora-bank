@@ -28,7 +28,7 @@ dev = [
     "payments-core",
     "bff",
     "risk-engine",
-    "pbip-ml",
+    "pbip-ml[train]",
     "testcontainers[postgres,redis]>=4.8",
     "pyotp>=2.9",
     "beautifulsoup4>=4.12",

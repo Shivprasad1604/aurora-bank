@@ -2,7 +2,7 @@
 
 Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end (results) of every phase.
 
-**Current phase:** Phase 4 — Fraud ML & governance (next). Human instructed: build all phases continuously.
+**Current phase:** Phase 6 — Intelligence: analytics & recommendations (in progress). Human instructed: build all phases continuously.
 
 ## Phases (SPEC Section 27)
 
@@ -10,8 +10,8 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 - [x] **Phase 1 — Ledger, accounts & BFF:** UC04-AC3, AC4; 100-debit concurrency test; login with MFA; authz/IDOR suites for existing endpoints
 - [x] **Phase 2 — Payees & transfers:** UC05-AC1..6; UC04-AC1, 2, 5, 6, 8, 9
 - [x] **Phase 3 — Risk engine core:** UC09-AC1 (rules), AC2, AC3, AC4, AC8
-- [ ] **Phase 4 — Fraud ML & governance:** UC09-AC5, AC6, AC7; model card generated
-- [ ] **Phase 5 — Alerts & cases:** UC10-AC1..6
+- [x] **Phase 4 — Fraud ML & governance:** UC09-AC5, AC6, AC7; model card generated
+- [x] **Phase 5 — Alerts & cases:** UC10-AC1..6
 - [ ] **Phase 6 — Intelligence: analytics & recommendations:** UC11-AC1..5; UC12-AC1..6
 - [ ] **Phase 7 — AI assistant:** UC08-AC2..6; AC1 with a configured provider (or FakeProvider plumbing + documented real run)
 - [ ] **Phase 8 — Web app:** 8 Playwright journeys; axe 0 serious; Lighthouse thresholds; dashboard numbers = SQL reference
@@ -175,3 +175,31 @@ Human instruction (2026-11-03): build all phases continuously; kickoff resolutio
 **Built:** `pbip_features` (pure `compute_features` over `CustomerState`, `InMemoryStore` + pipelined `RedisStore` with identical update semantics, fixture replay); `services/risk_engine` (migration with seed ruleset v1 R001–R011, safe JSON rules DSL validated against the registry, scoring with hard floors and rules-only blend until a model exists, plain-language reasons with real values + signals, `POST /v1/score`, assessments + `/explain`, `RiskAssessed` via outbox, stream consumers keeping online features current, async scoring of payee adds/logins and of fail-safe ALLOWs, `pbip-risk-seed`); `ml/fraud/features.py` offline training rows (chronological, leakage-free); payments_core `HttpRiskClient` (150 ms timeout, circuit breaker, SPEC 13.5 fail-safe, `risk_failsafe_decisions_total`) now the default; compose `risk-engine(-migrate)`, `risk-worker`; ADR 0006.
 
 **Verification:** `make lint typecheck test` → **647 passed**, import-linter 4/4 kept, mypy strict 139 files. Live suite 6/6 (MFA, external transfer, risk latency, fail-safe with the engine container stopped). All 8 fixtures hit their expected rules band with a trigger-naming reason, both in-memory and through the real Redis-backed API. Latency investigation (ADR 0006): p99 went from >4 s (host-measured, cold) to 82–89 ms (in-network, warmed, single-flight cache).
+
+### Phase 4 — Fraud ML & governance (plan)
+
+- **Training (`ml/fraud`)**: offline rows via `features.py` (leak-free replay) → time split (months 1–4 train, 5 validation, 6 test) → LightGBM (`scale_pos_weight`, early stopping on validation PR-AUC) → isotonic calibration on validation → metrics (PR-AUC, ROC-AUC, recall@FPR 1%/2%, value-weighted recall, precision at operating threshold, single-row p99 latency) → baselines (rules-only, logistic regression, Isolation Forest) → fairness (FPR by persona, max/min ≤ 1.5 or flagged) → cost-matrix operating threshold (missed fraud = 50× false alert) → MLflow run + registry `fraud-lgbm` **only if UC09-AC5 gates pass** → generated `model_card.md`. Reason codes from LightGBM native TreeSHAP (`pred_contrib`).
+- **risk_engine**: migration 0002 (`approval_requests`); model loading from MLflow (champion + challenger), SHAP reasons mapped to plain language, shadow scoring (stored, never decides); model endpoints (list + champion/challenger report, deploy challenger, promote → approval, reload); rule governance (draft → backtest over last 30 days of stored feature snapshots → submit → supervisor approval with maker ≠ checker → new ruleset version; rollback via approval); approvals inbox; drift job (PSI top-10 features + score vs training baseline, alert rate by band) + `GET /v1/drift/latest`; `pbip-risk-backfill` (historical assessments + labels for backtests/drift/dashboards).
+- **Tests**: UC09-AC5 (gate logic + full-data training run), AC6 (backtest required, approval, maker ≠ checker, version increments, rollback restores), AC7 (shadow never changes decisions), AC1 full engine on the 8 fixtures.
+
+### Phase 5 — Alerts & cases (plan)
+
+- **Migration 0003 (`fraud_ops`)**: alerts, cases, case_events, case_actions, fraud_labels, payee_reputation, staff_ref, approval_requests (high-value closures, reimbursements, unfreeze).
+- **Alert creation**: payments worker consumes `payments.transfers` (→ HELD / BLOCKED) and `risk.assessments` (async PAYEE_ADD / LOGIN with score ≥ 600). Priority BLOCK → CRITICAL, HOLD ≥ 750 → HIGH, else MEDIUM; SLA due times; same customer within 24 h links to the open case; customer notified in-app + email ("Was this you?").
+- **Customer**: alerts list, respond CONFIRMED (auto-release held payment only if score < 750) / NOT_ME (freeze outgoing immediately, alert → CRITICAL), self-freeze, security events.
+- **Staff**: queue scoped to the analyst's queues (supervisors see all), assign/reassign, case view (masked PII, transfer + timeline, payee + reputation, assessments), notes, actions (release, reject, block payee → reputation, freeze, unfreeze [supervisor], reimburse via `FRAUD_WRITE_OFF` journal [maker-checker]), close with outcome (> ₹1,00,000 at risk needs a different supervisor), reveal PII with reason (audited).
+- **SLA job** with controllable clock: breach → escalate to supervisor queue + `SlaBreached` + metric.
+- **Labels**: outcomes → `fraud_ops.fraud_labels` + `CaseClosed` → risk_engine `risk.fraud_labels` + payee reputation; training merges analyst labels (`--db-labels`).
+- **Tests**: UC10-AC1..6, IDOR/authz for alerts and cases.
+
+### Phase 4 — results (2026-11-03)
+
+**Built:** `ml/fraud` (leak-free offline rows, time split, LightGBM + isotonic calibration, cost-matrix operating threshold, baselines, fairness by persona, metric gates, MLflow run + registry `fraud-lgbm`, generated `model_card.md`, `--db-labels` analyst-label merge, backfill of historical assessments + labels + champion bootstrap); risk_engine model artefact (shared encoding, TreeSHAP reasons via LightGBM `pred_contrib`, no sklearn on the scoring path, single-threaded predict), champion + shadow challenger with hot reload from MLflow (every process polls), governance (draft → 30-day backtest → submit → maker-checker approval → new ruleset version; retire; rollback via approval; approvals inbox; challenger deployment; promotion requiring ≥ 1,000 shadow scores + approval; champion-vs-challenger report), nightly drift (PSI top-10 features + score, alert rate by band). ADR 0007 (model may raise, never lower the rules' requirement; fixture full-engine bands), ADR 0008 (rule R012, ruleset v2). Generator made realistic (genuine device changes, password resets, large legitimate payments) after the first model scored a suspicious recall 1.0 / PR-AUC 0.999.
+
+**Model (fraud-lgbm-v2, synthetic data):** test month recall@FPR2% 1.00, PR-AUC 0.980, beats rules-only (0.76 recall) and Isolation Forest; **fairness flagged** (student FPR much lower than other personas, ratio > 1.5) — recorded in the model card. Live: champion downloaded from MLflow and scoring with SHAP reasons; in-network p99 86–125 ms at 50 req/s with the model loaded.
+
+### Phase 5 — results (2026-11-03)
+
+**Built:** migration 0003 (`fraud_ops`), alert raising from HELD/BLOCKED transfers and high async scores (idempotent per source event, case linking within 24 h), customer alerts + "Was this you?" (NOT_ME freezes immediately; CONFIRMED auto-releases only below 750), self-freeze, security events, analyst queue scoped by queue/assignment (supervisors see all), assign/reassign, case view with masked PII, notes, actions (release, reject, block payee → reputation, freeze, supervisor-only unfreeze, maker-checker reimbursement journal from `FRAUD_WRITE_OFF`), close with outcome (> ₹1,00,000 needs a different supervisor), approvals, audited PII reveal, SLA escalation job, fraud overview KPIs, labels → `fraud_ops.fraud_labels` and `CaseClosed` → risk labels + payee reputation.
+
+**Verification (Phases 4–5):** `make lint typecheck test` → **672 passed**, import-linter 4/4, mypy strict 160 files; live suite 6/6.

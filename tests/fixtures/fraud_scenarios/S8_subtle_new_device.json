@@ -35,9 +35,10 @@
     "band": "STEP_UP",
     "label": "FRAUD_ATO",
     "reason_codes_any": [
+      "R012",
       "NEW_DEVICE"
     ],
-    "rules_band": "ALLOW"
+    "rules_band": "STEP_UP"
   },
   "history": [
     {

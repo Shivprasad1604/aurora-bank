@@ -495,10 +495,13 @@ class Generator:
             d = m + timedelta(days=int(self.rng.integers(0, dim)))
             ts = self.rand_time(d, cust.login_hours)
             if payee.created_at > ts:
-                ts = payee.created_at + timedelta(minutes=int(self.rng.integers(5, 90)))
+                ts = payee.created_at + timedelta(seconds=int(self.rng.integers(300, 5400)))
                 if ts > self.end:
                     continue
-            frac = self.rng.uniform(0.02, 0.15)
+            # 3% of genuine payments are unusually large (emergencies, big purchases).
+            frac = self.rng.uniform(0.02, 0.15) * (
+                self.rng.uniform(3, 8) if self.rng.random() < 0.03 else 1.0
+            )
             amt = max(100_00, int(cust.monthly_income_minor * frac) // 100 * 100)
             cust.typical_payee_amounts.append(amt)
             self.plan_transfer(
@@ -518,6 +521,26 @@ class Generator:
                 ),
                 amt,
                 "Move to savings",
+            )
+        # Genuine "noise" so fraud signals are not trivially separable: customers change
+        # phones, reset passwords and travel, and these must not look like fraud by themselves.
+        if self.rng.random() < 0.05:
+            d = m + timedelta(days=int(self.rng.integers(0, dim)))
+            new_dev = f"dev-{self.uid(ist(d, 9))[-12:]}"
+            cust.devices.append(new_dev)
+            self.plan_login(
+                cust,
+                self.rand_time(d, cust.login_hours),
+                device=new_dev,
+                failed_before=int(self.rng.integers(0, 3)),
+            )
+        if self.rng.random() < 0.02:
+            d = m + timedelta(days=int(self.rng.integers(0, dim)))
+            self.add_intent(
+                self.rand_time(d, cust.login_hours),
+                "PASSWORD",
+                cust.customer_id,
+                device=cust.devices[-1],
             )
         # logins
         n_logins = int(self.rng.integers(10, 30))
@@ -728,6 +751,10 @@ class Generator:
         if d.get("amount_frac") is not None:
             amount = int(before * d["amount_frac"]) // 100 * 100
         fee, tax = fee_for_external(amount) if d["type"] == "EXTERNAL" else (0, 0)
+        if d.get("fraud") and before < amount + fee + tax:
+            # A fraudster takes what is there rather than giving up.
+            amount = int(before * 0.9) // 100 * 100
+            fee, tax = fee_for_external(amount) if d["type"] == "EXTERNAL" else (0, 0)
         if amount < 100 or before < amount + fee + tax:
             return
         tid = self.uid(it.ts)

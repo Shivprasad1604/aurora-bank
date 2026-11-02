@@ -147,7 +147,7 @@ FIXTURES: list[dict[str, Any]] = [
         ],
         "expected": {
             "rules_band": "HOLD",
-            "band": "HOLD",
+            "band": "BLOCK",  # ADR 0007: NO_MATCH, 9x amount, scam answers
             "reason_codes_any": ["R006", "R009", "R010"],
             "label": "SCAM_APP",
         },
@@ -311,7 +311,7 @@ FIXTURES: list[dict[str, Any]] = [
         ],
         "expected": {
             "rules_band": "STEP_UP",
-            "band": "STEP_UP",
+            "band": "HOLD",  # ADR 0007: 6x amount, new city at 02:10
             "reason_codes_any": ["R011"],
             "label": "FRAUD_ATO",
         },
@@ -384,9 +384,9 @@ FIXTURES: list[dict[str, Any]] = [
             },
         ],
         "expected": {
-            "rules_band": "ALLOW",
+            "rules_band": "STEP_UP",  # R012 (ADR 0008)
             "band": "STEP_UP",
-            "reason_codes_any": ["NEW_DEVICE"],
+            "reason_codes_any": ["R012", "NEW_DEVICE"],
             "label": "FRAUD_ATO",
         },
     },

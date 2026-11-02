@@ -204,3 +204,17 @@ SEED_RULES: list[dict[str, Any]] = [
         },
     },
 ]
+
+# Added after the first realistic model (ADR 0008): SPEC trigger 3 "new device or location"
+# had no rule for a new device on its own. Shipped as ruleset v2 (migration 0003).
+ADDITIONAL_RULES: list[dict[str, Any]] = [
+    {
+        "rule_key": "R012",
+        "name": "New device and meaningful amount",
+        "score_weight": 300,
+        "condition": {
+            "all": [feat("new_device_24h", "==", True), feat("amount_minor", ">=", 10_000_00)]
+        },
+    },
+]
+DEFAULT_RULES: list[dict[str, Any]] = SEED_RULES + ADDITIONAL_RULES

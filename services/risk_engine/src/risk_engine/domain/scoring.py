@@ -41,10 +41,19 @@ def run_rules(rules: list[Rule], features: dict[str, Any]) -> RuleResult:
     return RuleResult(score, floor, fired)
 
 
+RULES_ONLY_CAP = 599  # rules alone may require STEP_UP/HOLD, never BLOCK (ADR 0007)
+
+
 def combine(rule_score: int, floor_band: str | None, ml_score: int | None) -> int:
-    """`max(floor, round(0.4·rule + 0.6·ml))`; rules alone until a model is deployed."""
-    blended = rule_score if ml_score is None else round(0.4 * rule_score + 0.6 * ml_score)
-    return max(FLOOR_SCORE.get(floor_band or "", 0), min(1000, blended))
+    """SPEC 13.2 blend `max(floor, round(0.4·rule + 0.6·ml))`, with one safeguard (ADR 0007):
+    the model may raise a decision but never pull it below what the rules alone require
+    (capped at 599, so BLOCK still needs the model or a hard floor to agree)."""
+    if ml_score is None:
+        return max(FLOOR_SCORE.get(floor_band or "", 0), min(1000, rule_score))
+    blended = round(0.4 * rule_score + 0.6 * ml_score)
+    return max(
+        FLOOR_SCORE.get(floor_band or "", 0), min(1000, blended), min(rule_score, RULES_ONLY_CAP)
+    )
 
 
 def _rule_text(rule: Rule, f: dict[str, Any]) -> str:
@@ -61,6 +70,7 @@ def _rule_text(rule: Rule, f: dict[str, Any]) -> str:
         "R009": "The payee's name did not match the account holder",
         "R010": "Your answers to our safety questions suggest a possible scam",
         "R011": "A large payment from a new location at night",
+        "R012": "A sizeable payment from a device we haven't seen before",
     }
     return texts.get(rule.rule_key, rule.name)
 

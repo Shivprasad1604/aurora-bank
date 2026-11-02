@@ -37,7 +37,7 @@
     }
   ],
   "expected": {
-    "band": "HOLD",
+    "band": "BLOCK",
     "label": "SCAM_APP",
     "reason_codes_any": [
       "R006",

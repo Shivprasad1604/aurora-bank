@@ -130,5 +130,22 @@ fraud_labels = Table(
     schema=R,
 )
 
+approval_requests = Table(
+    "approval_requests",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("kind", String(20), nullable=False),
+    Column("subject_id", String(64), nullable=False),
+    Column("summary", String(300), nullable=False),
+    Column("payload", JSONB, nullable=False),
+    Column("maker_id", String(64), nullable=False),
+    Column("status", String(10), nullable=False),
+    Column("checker_id", String(64)),
+    Column("decision_reason", String(500)),
+    _ts("created_at"),
+    _ts("decided_at", True),
+    schema=R,
+)
+
 outbox = outbox_table(metadata, R)
 processed_events = processed_events_table(metadata, R)

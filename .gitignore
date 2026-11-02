@@ -25,3 +25,7 @@ reports/
 .vscode/
 /compose.yaml
 /compose.debug.yaml
+ml/fraud/artifacts/
+mlruns/
+*.lgb
+*.joblib

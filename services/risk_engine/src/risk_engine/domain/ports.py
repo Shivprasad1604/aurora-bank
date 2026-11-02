@@ -38,3 +38,21 @@ class NoModels:
 
     def challenger(self, features: dict[str, Any]) -> tuple[int, str] | None:
         return None
+
+
+class GovernanceStore(Protocol):
+    """`async with store.unit() as tx:` — a transaction exposing governance operations."""
+
+    def unit(self) -> Any: ...
+
+
+class ModelProvider(Protocol):
+    async def load(self, version: str) -> Any: ...
+
+
+class ModelHolder(Protocol):
+    """Swappable champion/challenger used by scoring (hot reload)."""
+
+    def set(self, champion: Any | None, challenger: Any | None) -> None: ...
+
+    def versions(self) -> tuple[str | None, str | None]: ...

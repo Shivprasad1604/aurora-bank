@@ -6,14 +6,15 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import structlog
 from fastapi import FastAPI
 from pbip_common.logging import configure_logging
 from pbip_common.web import create_app
 from sqlalchemy import text
 
 from risk_engine import __version__
-from risk_engine.api import routes
-from risk_engine.bootstrap import Container, build_container
+from risk_engine.api import governance, routes
+from risk_engine.bootstrap import Container, build_container, poll_models
 from risk_engine.settings import get_settings
 
 
@@ -30,6 +31,9 @@ async def _warm(c: Container) -> None:
     await asyncio.gather(*(touch() for _ in range(5)))
 
 
+log = structlog.get_logger(__name__)
+
+
 def build_app(container: Container | None = None) -> FastAPI:
     state: dict[str, Container] = {}
 
@@ -38,9 +42,13 @@ def build_app(container: Container | None = None) -> FastAPI:
         c = container or build_container(get_settings())
         app.state.container = c
         state["c"] = c
+        poller = None
         if container is None:
             await _warm(c)
+            poller = asyncio.create_task(poll_models(c))
         yield
+        if poller:
+            poller.cancel()
         if container is None:
             await c.close()
 
@@ -54,6 +62,7 @@ def build_app(container: Container | None = None) -> FastAPI:
 
     app = create_app("risk_engine", __version__, {"db": _db, "redis": _redis}, lifespan=lifespan)
     app.include_router(routes.router)
+    app.include_router(governance.router)
     return app
 
 

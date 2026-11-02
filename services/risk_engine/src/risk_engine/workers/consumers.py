@@ -129,10 +129,40 @@ async def on_login(c: Container, e: EventEnvelope) -> None:
         )
 
 
+async def on_case(c: Container, e: EventEnvelope) -> None:
+    """Analyst outcomes become labels (retraining) and payee reputation (feature)."""
+    p = e.payload
+    if e.event_type == "CaseClosed":
+        if not await _once(c, e, "risk-labels"):
+            return
+        from sqlalchemy.dialects.postgresql import insert
+
+        async with c.sessionmaker() as s, s.begin():
+            for tid in p.get("transfer_ids", []):
+                await s.execute(
+                    insert(t.fraud_labels)
+                    .values(
+                        entity_id=tid,
+                        label=p["outcome"],
+                        source="ANALYST",
+                        labelled_at=datetime.fromisoformat(p["closed_at"]),
+                    )
+                    .on_conflict_do_update(
+                        index_elements=["entity_id"],
+                        set_={"label": p["outcome"], "source": "ANALYST"},
+                    )
+                )
+        for key in p.get("payee_keys", []):
+            await c.store.add_reputation_report(key)
+    elif e.event_type == "PayeeReported" and await _once(c, e, "risk-reputation"):
+        await c.store.add_reputation_report(p["account_key"])
+
+
 def consumers(c: Container, name: str) -> list[Handler]:
     return [
         Handler(c, Streams.TRANSFERS, "risk-features", name, on_transfer),
         Handler(c, Streams.LEDGER, "risk-features", name, on_ledger),
         Handler(c, Streams.PAYEES, "risk-features", name, on_payee),
         Handler(c, Streams.LOGINS, "risk-features", name, on_login),
+        Handler(c, Streams.CASES, "risk-features", name, on_case),
     ]

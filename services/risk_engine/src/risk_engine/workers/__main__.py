@@ -24,6 +24,19 @@ async def run_relay(c: Container) -> None:
     await run_relay_forever(OutboxRelay(t.outbox, c.sessionmaker, c.redis, c.clock, "risk_engine"))
 
 
+async def run_jobs(c: Container) -> None:
+    """Model hot reload for async scoring + nightly drift report."""
+    from risk_engine.bootstrap import poll_models
+    from risk_engine.infrastructure.drift import run_drift
+
+    async def drift_daily() -> None:
+        while True:
+            await asyncio.sleep(24 * 3600)
+            await run_drift(c.gov_store, c.models.champion_model, c.clock)
+
+    await asyncio.gather(poll_models(c), drift_daily())
+
+
 async def main(cmd: str) -> None:
     configure_logging(f"risk_engine-{cmd}", __version__, get_settings().log_level)
     c = build_container(get_settings())
@@ -31,7 +44,8 @@ async def main(cmd: str) -> None:
         jobs = {
             "consumers": [run_consumers],
             "outbox-relay": [run_relay],
-            "all": [run_consumers, run_relay],
+            "jobs": [run_jobs],
+            "all": [run_consumers, run_relay, run_jobs],
         }[cmd]
         await asyncio.gather(*(j(c) for j in jobs))
     finally:
@@ -40,6 +54,6 @@ async def main(cmd: str) -> None:
 
 if __name__ == "__main__":
     command = sys.argv[1] if len(sys.argv) > 1 else "all"
-    if command not in ("consumers", "outbox-relay", "all"):
+    if command not in ("consumers", "outbox-relay", "jobs", "all"):
         raise SystemExit(f"unknown command {command}")
     asyncio.run(main(command))
