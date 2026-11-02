@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+data/out/
+*.pkl
+*.lgb
+mlruns/
+infra/keycloak/dev-credentials.md
+__pycache__/
+.venv/
+node_modules/
+.claude/
