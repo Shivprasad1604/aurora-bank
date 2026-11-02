@@ -76,7 +76,15 @@ class JwksCache:
         self._fetched_at = 0.0
 
     def set_keys(self, jwks: dict[str, Any]) -> None:
-        self._keys = {k["kid"]: PyJWK(k) for k in jwks.get("keys", []) if "kid" in k}
+        keys: dict[str, PyJWK] = {}
+        for k in jwks.get("keys", []):
+            # Keycloak also publishes encryption keys (use=enc, RSA-OAEP); only signing keys count.
+            if "kid" not in k or k.get("use", "sig") != "sig":
+                continue
+            if k.get("alg") and k["alg"] not in ALLOWED_ALGS:
+                continue
+            keys[k["kid"]] = PyJWK(k)
+        self._keys = keys
         self._fetched_at = time.monotonic()
 
     def _refresh(self) -> None:

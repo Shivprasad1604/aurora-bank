@@ -1,0 +1,30 @@
+# syntax=docker/dockerfile:1.7
+# One image recipe for every Python service; PACKAGE selects the workspace member.
+ARG PYTHON_IMAGE=python:3.12.8-slim-bookworm
+
+FROM ${PYTHON_IMAGE} AS base
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never
+
+FROM base AS build
+COPY --from=ghcr.io/astral-sh/uv:0.5.11 /uv /bin/uv
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+COPY libs libs
+COPY services services
+COPY data/generator data/generator
+COPY ml ml
+ARG PACKAGE
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --package "${PACKAGE}" --python /usr/local/bin/python
+
+FROM base AS runtime
+RUN groupadd -g 10001 app && useradd -u 10001 -g app -m -s /usr/sbin/nologin app
+WORKDIR /app
+COPY --from=build --chown=app:app /app /app
+COPY --chown=app:app data/categories.yaml data/categories.yaml
+ENV PATH=/app/.venv/bin:$PATH
+USER app

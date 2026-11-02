@@ -17,7 +17,7 @@ services:
       PBIP_APP_PASSWORD: ${PBIP_APP_PASSWORD:-change-me-app}
       PBIP_MIGRATOR_PASSWORD: ${PBIP_MIGRATOR_PASSWORD:-change-me-migrator}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-change-me-keycloak}
-    ports: ["5432:5432"]
+    ports: ["${POSTGRES_HOST_PORT:-5432}:5432"]
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ../postgres/init:/docker-entrypoint-initdb.d:ro
@@ -88,6 +88,106 @@ services:
     healthcheck:
       <<: *hc
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:5000/health')"]
+
+  # ---------------------------------------------------------------- application services
+  payments-core-migrate:
+    image: pbip/payments-core:dev
+    build: &pc-build
+      context: ../..
+      dockerfile: infra/docker/python.Dockerfile
+      args: {PACKAGE: payments-core}
+    profiles: ["core"]
+    command: ["alembic", "-c", "services/payments_core/alembic.ini", "upgrade", "head"]
+    environment:
+      MIGRATION_DATABASE_URL: postgresql+asyncpg://pbip_migrator:${PBIP_MIGRATOR_PASSWORD:-change-me-migrator}@postgres:5432/${POSTGRES_DB:-pbip}
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  payments-core:
+    image: pbip/payments-core:dev
+    pull_policy: never
+    profiles: ["core"]
+    command: ["gunicorn", "payments_core.main:app", "-k", "uvicorn.workers.UvicornWorker",
+              "-b", "0.0.0.0:8001", "-w", "2", "--graceful-timeout", "20", "--access-logfile", "-"]
+    environment: &pc-env
+      ENV: ${ENV:-dev}
+      DATABASE_URL: postgresql+asyncpg://pbip_app:${PBIP_APP_PASSWORD:-change-me-app}@postgres:5432/${POSTGRES_DB:-pbip}
+      REDIS_URL: redis://redis:6379/0
+      OIDC_ISSUER: ${OIDC_PUBLIC_ISSUER:-http://localhost:8081/realms/aurora}
+      OIDC_JWKS_URL: http://keycloak:8080/realms/aurora/protocol/openid-connect/certs
+      OIDC_TOKEN_URL: http://keycloak:8080/realms/aurora/protocol/openid-connect/token
+      OIDC_AUDIENCE: pbip-services
+      MASTER_KEY_B64: ${PBIP_MASTER_KEY_B64}
+      HMAC_KEY: ${PBIP_HMAC_KEY}
+      OTP_PEPPER: ${OTP_PEPPER}
+      NETWORK_CALLBACK_SECRET: ${NETWORK_CALLBACK_SECRET}
+      WORKER_CLIENT_SECRET: ${PBIP_WORKERS_CLIENT_SECRET:-change-me-workers-secret}
+      RISK_ENGINE_URL: http://risk-engine:8002
+      MOCK_NETWORK_URL: http://payments-core:8001/mock-network/v1
+      PUBLIC_CALLBACK_BASE: http://payments-core:8001
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+    ports: ["8001:8001"]
+    depends_on: &pc-deps
+      payments-core-migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+    healthcheck: &py-hc
+      <<: *hc
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8001/health/ready').status==200 else 1)"]
+
+  payments-worker:
+    image: pbip/payments-core:dev
+    pull_policy: never
+    profiles: ["core"]
+    command: ["python", "-m", "payments_core.workers", "all"]
+    environment: *pc-env
+    depends_on: *pc-deps
+    restart: unless-stopped
+
+  bff:
+    image: pbip/bff:dev
+    build:
+      context: ../..
+      dockerfile: infra/docker/python.Dockerfile
+      args: {PACKAGE: bff}
+    profiles: ["core"]
+    command: ["gunicorn", "bff.main:app", "-k", "uvicorn.workers.UvicornWorker", "-b", "0.0.0.0:8080",
+              "-w", "2", "--graceful-timeout", "20", "--access-logfile", "-"]
+    environment: &bff-env
+      ENV: ${ENV:-dev}
+      REDIS_URL: redis://redis:6379/0
+      PUBLIC_BASE_URL: ${BFF_PUBLIC_BASE_URL:-http://localhost:8080}
+      COOKIE_SECURE: "true"
+      CLIENT_SECRET: ${AURORA_BFF_CLIENT_SECRET:-change-me-bff-secret}
+      OIDC_ISSUER: ${OIDC_PUBLIC_ISSUER:-http://localhost:8081/realms/aurora}
+      OIDC_AUTH_URL: ${OIDC_PUBLIC_ISSUER:-http://localhost:8081/realms/aurora}/protocol/openid-connect/auth
+      OIDC_TOKEN_URL: http://keycloak:8080/realms/aurora/protocol/openid-connect/token
+      OIDC_LOGOUT_URL: http://keycloak:8080/realms/aurora/protocol/openid-connect/logout
+      OIDC_JWKS_URL: http://keycloak:8080/realms/aurora/protocol/openid-connect/certs
+      OIDC_AUDIENCE: pbip-services
+      KEYCLOAK_ADMIN_EVENTS_URL: http://keycloak:8080/admin/realms/aurora/events
+      WORKERS_CLIENT_SECRET: ${PBIP_WORKERS_CLIENT_SECRET:-change-me-workers-secret}
+      PAYMENTS_CORE_URL: http://payments-core:8001
+      RISK_ENGINE_URL: http://risk-engine:8002
+      INTELLIGENCE_URL: http://intelligence:8003
+    ports: ["8080:8080"]
+    depends_on:
+      redis: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health/ready').status==200 else 1)"]
+
+  bff-events:
+    image: pbip/bff:dev
+    pull_policy: never
+    profiles: ["core"]
+    command: ["python", "-m", "bff.keycloak_events"]
+    environment: *bff-env
+    depends_on:
+      bff: {condition: service_healthy}
+    restart: unless-stopped
 
 volumes:
   pgdata:

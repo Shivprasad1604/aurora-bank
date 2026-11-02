@@ -94,3 +94,6 @@ def configure_logging(service: str, version: str, level: str = "INFO") -> None:
         cache_logger_on_first_use=True,
     )
     structlog.contextvars.bind_contextvars(service=service, version=version)
+    # Per-request client logs would flood the output and can include URLs with identifiers.
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)

@@ -15,6 +15,7 @@ dependencies = [
     "asyncpg>=0.30",
     "cryptography>=43",
     "fastapi>=0.115",
+    "pyyaml>=6.0",
 ]
 
 [build-system]

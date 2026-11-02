@@ -1,0 +1,29 @@
+[importlinter]
+root_packages =
+    payments_core
+include_external_packages = True
+
+[importlinter:contract:pc-layers]
+name = payments_core layers (api -> application -> domain <- infrastructure)
+type = layers
+layers =
+    payments_core.main
+    payments_core.api
+    payments_core.workers | payments_core.seed
+    payments_core.bootstrap
+    payments_core.application | payments_core.infrastructure
+    payments_core.domain
+
+[importlinter:contract:pc-domain-pure]
+name = payments_core domain is pure (no I/O frameworks)
+type = forbidden
+source_modules =
+    payments_core.domain
+forbidden_modules =
+    sqlalchemy
+    redis
+    httpx
+    fastapi
+    starlette
+    asyncpg
+    alembic

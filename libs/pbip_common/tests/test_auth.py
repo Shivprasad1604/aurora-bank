@@ -102,3 +102,11 @@ def test_tampered_signature(validator: JwtValidator, keypair: tuple[Any, dict[st
     other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     with pytest.raises(Unauthorized):
         validator.validate(_token(other))
+
+
+def test_jwks_ignores_encryption_keys(keypair: tuple[Any, dict[str, Any]]) -> None:
+    enc = dict(keypair[1], kid="enc-1", alg="RSA-OAEP", use="enc")
+    cache = JwksCache("http://unused")
+    cache.set_keys({"keys": [enc, keypair[1]]})
+    v = JwtValidator(cache, ISS, AUD)
+    assert v.validate(_token(keypair[0])).subject == "u1"

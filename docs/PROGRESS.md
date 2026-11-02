@@ -2,12 +2,12 @@
 
 Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end (results) of every phase.
 
-**Current phase:** Phase 1 — Ledger, accounts & BFF (in progress). Human instructed: build all phases continuously.
+**Current phase:** Phase 2 — Payees & transfers (in progress). Human instructed: build all phases continuously.
 
 ## Phases (SPEC Section 27)
 
 - [x] **Phase 0 — Foundations & data:** `make up` healthy; Money property tests pass; generator deterministic; CI green
-- [ ] **Phase 1 — Ledger, accounts & BFF:** UC04-AC3, AC4; 100-debit concurrency test; login with MFA; authz/IDOR suites for existing endpoints
+- [x] **Phase 1 — Ledger, accounts & BFF:** UC04-AC3, AC4; 100-debit concurrency test; login with MFA; authz/IDOR suites for existing endpoints
 - [ ] **Phase 2 — Payees & transfers:** UC05-AC1..6; UC04-AC1, 2, 5, 6, 8, 9
 - [ ] **Phase 3 — Risk engine core:** UC09-AC1 (rules), AC2, AC3, AC4, AC8
 - [ ] **Phase 4 — Fraud ML & governance:** UC09-AC5, AC6, AC7; model card generated
@@ -29,8 +29,8 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 | UC05-AC6 | Account numbers encrypted at rest | 2 | ☐ | |
 | UC04-AC1 | 50 concurrent same-key creates → one transfer; different body → 409 | 2 | ☐ | |
 | UC04-AC2 | 50 concurrent confirms → one journal | 2 | ☐ | |
-| UC04-AC3 | Balance never negative under 100 concurrent debits | 1 | ☐ | |
-| UC04-AC4 | Journals balance; reconciliation 0 breaks, detects corruption | 1 | ☐ | |
+| UC04-AC3 | Balance never negative under 100 concurrent debits | 1 | ✅ | `test_ledger.py::test_100_concurrent_debits_never_negative`, `test_ledger_domain.py::test_balance_never_negative_property` |
+| UC04-AC4 | Journals balance; reconciliation 0 breaks, detects corruption | 1 | ✅ | `test_reconciliation_audit.py::test_reconciliation_zero_breaks`, `::test_reconciliation_detects_corrupted_journal`, `::test_reconciliation_detects_balance_drift` |
 | UC04-AC5 | OTP bound to transfer/amount/payee; 3 wrong → cancel; 5-min expiry | 2 | ☐ | |
 | UC04-AC6 | External reject/timeout reversed within 60 s + notified | 2 | ☐ | |
 | UC04-AC7 | Confirm p95 < 800 ms at 30 TPS (k6) | 9 | ☐ | |
@@ -116,3 +116,29 @@ Human instruction (2026-11-03): build all phases continuously; kickoff resolutio
 - bandit: 0 medium/high.
 
 **Gaps / notes:** CI workflow not yet executed on GitHub (no remote). `make up` currently starts infrastructure only; application services join in Phase 1+.
+
+### Phase 1 — Ledger, accounts & BFF (plan)
+
+- **payments_core skeleton** (`services/payments_core`): layers `api → application → domain ← infrastructure`, composition root `bootstrap.py`; import-linter contracts (layers + domain purity) and an architecture test that cross-module imports in `application/` go only through `<module>/service.py`.
+- **Migrations** (Alembic, migrator role): `customers_ref`, `customer_profile`, `accounts`, `ledger_accounts`, `balances` (CHECK non-negative for customer accounts), `journals`, `journal_entries` (deferred constraint trigger Σ DR = Σ CR), `holds`, `idempotency_records`, `notifications`, `outbox`, `processed_events`, `reconciliation_runs`, `audit.audit_events`; REVOKE UPDATE/DELETE on journals, entries and audit from `pbip_app`.
+- **Ledger:** pure domain validation; `LedgerService.post` (locks balances ascending, checks funds, inserts journal + entries, updates balances, emits `TransactionPosted` via outbox); `HoldService.place/release/capture`.
+- **Accounts:** list accounts with balances; transaction history (filters: date, text, category, amount, direction; cursor pagination); CSV export; categoriser shared via `pbip_common.categories`.
+- **Outbox relay worker; audit writer** (single consumer of `audit.events`, hash chain, advisory lock) + verify endpoint; **reconciliation** (journals balanced, balances = Σ entries, stale holds) + run endpoint + scheduler.
+- **Seed loader** (`pbip-seed`): Keycloak users (partial import with password + TOTP; Keycloak user id = customer id), customers/accounts/opening balances via `SEED_FUNDING` journals, history as posted journals (bulk COPY), `infra/keycloak/dev-credentials.md` (gitignored).
+- **BFF** (`services/bff`): OIDC Authorization Code + PKCE, Redis sessions (`__Host-aurora_sid`, 15 min idle / 8 h absolute, rotation), CSRF header, Redis token-bucket rate limits, allow-listed role-checked `/api/*` proxy, security headers, `identity.logins` events (callback + Keycloak event poller for failures/password changes), device cookie.
+- **Docker:** shared Python image, compose services `payments-core`, `payments-core-migrate`, `payments-worker`, `bff`.
+- **Tests:** ledger domain unit + hypothesis; integration with testcontainers (UC04-AC3 100 concurrent debits; UC04-AC4 reconciliation zero breaks + detects corruption); audit chain tamper detection; API tests; authz matrix + IDOR for accounts/transactions/audit; BFF session/CSRF/rate-limit tests; live MFA login test against the stack.
+
+### Phase 1 — results (2026-11-03)
+
+**Built:** `services/payments_core` (layered modular monolith; import-linter contracts kept; architecture test for `service.py`-only cross-module calls), Alembic migration 0001 (ledger, accounts, customers, holds, idempotency, notifications, outbox, processed_events, reconciliation, audit; deferred Σ DR = Σ CR trigger; CHECK non-negative balances; app role cannot UPDATE/DELETE journals, entries or audit), `LedgerService`/`HoldService`, accounts + transaction history (filters, cursor pagination, CSV with formula-injection guard), outbox relay worker, single audit writer with hash chain + verification, reconciliation (journals, balances = Σ entries, negative balances, stale holds, settlement placeholder) + scheduler, seed loader (`make seed`: 1000 customers, 221k journals via COPY in ~25 s; 212 Keycloak users with password + TOTP; `infra/keycloak/dev-credentials.md`), `services/bff` (OIDC code + PKCE, Redis sessions, CSRF, token-bucket rate limits, 80-route allow-list proxy with SSE relay, security headers, open-redirect guard, login events + Keycloak event poller), Docker image + compose services (`payments-core-migrate`, `payments-core`, `payments-worker`, `bff`, `bff-events`), ADR 0005.
+
+**Verification:**
+- `make lint typecheck test`: ruff ✔, import-linter 2/2 kept ✔, Spectral ✔, mypy --strict ✔ (88 files), pytest **138 passed** (testcontainers Postgres 16 + pgvector).
+- UC04-AC3: 100 concurrent random debits against one account — no negative balance, money conserved; Hypothesis property over arbitrary debit sequences. Opposing transfers (A→B / B→A ×60) complete without deadlock.
+- UC04-AC4: zero breaks after activity; deliberately corrupted journal and balance drift are both detected. **Full seeded ledger: 221,082 journals, 0 breaks.**
+- Authz matrix: 5 roles × 80 routes + anonymous (401) + CSRF on every mutation; IDOR: other customer's account → 404 on history and CSV.
+- `make test-live` (stack running + seeded): password + TOTP login via Keycloak forms → BFF session → `/api/accounts` through payments_core with the real JWT ✔; wrong OTP rejected ✔; compliance officer verifies the audit chain ✔. `identity.logins` stream receives LoginSucceeded/DeviceSeen/LoginFailed.
+- Bugs found and fixed during verification: Keycloak JWKS includes an encryption key (now filtered to signing keys); seed final balances computed in non-chronological order (now Σ entries); reset dropped system ledger accounts (now preserved).
+
+**Notes:** This machine has a native PostgreSQL on 5432, so the local `.env` sets `POSTGRES_HOST_PORT=5433` (compose default stays 5432).

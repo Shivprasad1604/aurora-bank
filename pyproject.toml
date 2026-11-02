@@ -9,18 +9,25 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["libs/*", "data/generator"]
+members = ["libs/*", "data/generator", "services/*"]
 
 [tool.uv.sources]
 pbip-common = { workspace = true }
 pbip-features = { workspace = true }
 pbip-generator = { workspace = true }
+payments-core = { workspace = true }
+bff = { workspace = true }
 
 [dependency-groups]
 dev = [
     "pbip-common",
     "pbip-features",
     "pbip-generator",
+    "payments-core",
+    "bff",
+    "testcontainers[postgres,redis]>=4.8",
+    "pyotp>=2.9",
+    "beautifulsoup4>=4.12",
     "ruff>=0.7",
     "mypy>=1.13",
     "import-linter>=2.1",
@@ -28,7 +35,7 @@ dev = [
     "pytest-asyncio>=0.24",
     "pytest-cov>=6.0",
     "hypothesis>=6.115",
-    "fakeredis>=2.26",
+    "fakeredis[lua]>=2.26",
     "time-machine>=2.16",
     "respx>=0.21",
     "bandit>=1.7",
@@ -56,7 +63,7 @@ strict = true
 plugins = ["pydantic.mypy"]
 warn_unused_ignores = true
 exclude = ["data/out/", "migrations/versions/"]
-mypy_path = "libs/pbip_common/src:libs/pbip_features/src:data/generator/src"
+mypy_path = "libs/pbip_common/src:libs/pbip_features/src:data/generator/src:services/payments_core/src:services/bff/src"
 
 [[tool.mypy.overrides]]
 module = ["fakeredis.*", "polars.*", "pyarrow.*", "lightgbm.*", "shap.*", "mlflow.*", "sklearn.*", "rapidfuzz.*", "testcontainers.*", "asyncpg.*", "pgvector.*", "sentence_transformers.*", "apscheduler.*", "authlib.*", "pybreaker.*", "schemathesis.*", "pandera.*"]
@@ -69,11 +76,12 @@ markers = [
     "ac(id): acceptance criterion covered by this test",
     "integration: needs Docker (testcontainers)",
     "slow: long-running test",
+    "live: needs the running compose stack (make test-live)",
 ]
-addopts = "-ra --strict-markers"
-testpaths = ["libs", "data/generator", "tests/unit"]
+addopts = "-ra --strict-markers --import-mode=importlib -m 'not live'"
+testpaths = ["libs", "data/generator", "services", "tests/unit", "tests/security"]
 
 [tool.coverage.run]
 branch = true
-source = ["libs", "data/generator/src"]
+source = ["libs", "data/generator/src", "services"]
 omit = ["**/tests/**"]

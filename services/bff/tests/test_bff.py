@@ -1,0 +1,194 @@
+import time
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+import httpx
+import pytest
+from bff.app import SECURITY_HEADERS, _safe_return_to
+from bff.login_events import truncate_ip
+from bff.routes import ROUTES, match
+from bff.sessions import COOKIE
+from pbip_common.events import EventEnvelope, Streams
+
+
+async def test_login_redirect_uses_pkce_and_state(harness: Any) -> None:
+    r = await harness.client.get("/auth/login")
+    assert r.status_code == 302
+    q = parse_qs(urlsplit(r.headers["location"]).query)
+    assert q["code_challenge_method"] == ["S256"]
+    assert len(q["code_challenge"][0]) >= 43
+    assert q["client_id"] == ["aurora-bff"]
+    assert q["redirect_uri"] == ["http://bff/auth/callback"]
+    assert len(q["state"][0]) >= 32 and len(q["nonce"][0]) >= 32
+
+
+async def test_callback_rejects_unknown_state(harness: Any) -> None:
+    r = await harness.client.get("/auth/callback", params={"code": "x", "state": "forged"})
+    assert r.status_code == 401
+
+
+async def test_full_login_sets_session_and_publishes_login_events(harness: Any) -> None:
+    sid = await harness.login()
+    me = await harness.client.get("/auth/me")
+    assert me.status_code == 200
+    body = me.json()
+    assert body["username"] == "asha.verma" and body["roles"] == ["CUSTOMER"]
+    assert len(body["csrf_token"]) >= 32
+    assert "access_token" not in me.text and "refresh_token" not in me.text
+    types = [
+        EventEnvelope.from_stream_fields(f).event_type
+        for _, f in await harness.redis.xrange(Streams.LOGINS)
+    ]
+    assert types == ["LoginSucceeded", "DeviceSeen"]
+    # a second login from the same device: no new DeviceSeen, and a fresh session id
+    sid2 = await harness.login()
+    assert sid2 != sid
+    types = [
+        EventEnvelope.from_stream_fields(f).event_type
+        for _, f in await harness.redis.xrange(Streams.LOGINS)
+    ]
+    assert types.count("DeviceSeen") == 1
+
+
+async def test_session_cookie_attributes(harness: Any) -> None:
+    r = await harness.client.get("/auth/login")
+    q = parse_qs(urlsplit(r.headers["location"]).query)
+    harness.router.post("http://kc/token").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "access_token": harness.issuer.token(sub="s1"),
+                "refresh_token": "rt",
+                "id_token": harness.issuer.token(sub="s1", aud="aurora-bff", nonce=q["nonce"][0]),
+                "expires_in": 300,
+            },
+        )
+    )
+    cb = await harness.client.get("/auth/callback", params={"code": "c", "state": q["state"][0]})
+    cookie = next(
+        v for k, v in cb.headers.multi_items() if k == "set-cookie" and v.startswith(COOKIE)
+    )
+    assert "HttpOnly" in cookie and "SameSite=strict" in cookie and "Path=/" in cookie
+    assert cb.headers["location"] == "/app"
+
+
+async def test_wrong_nonce_rejected(harness: Any) -> None:
+    r = await harness.client.get("/auth/login")
+    q = parse_qs(urlsplit(r.headers["location"]).query)
+    harness.router.post("http://kc/token").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "access_token": harness.issuer.token(sub="s1"),
+                "refresh_token": "rt",
+                "id_token": harness.issuer.token(sub="s1", aud="aurora-bff", nonce="evil"),
+                "expires_in": 300,
+            },
+        )
+    )
+    cb = await harness.client.get("/auth/callback", params={"code": "c", "state": q["state"][0]})
+    assert cb.status_code == 401
+
+
+async def test_proxy_forwards_with_bearer_and_csrf(harness: Any, echo: Any) -> None:
+    await harness.login()
+    harness.router.route(host="pc").mock(side_effect=echo)
+    r = await harness.client.get("/api/accounts")
+    assert r.status_code == 200
+    assert r.json()["path"] == "/v1/accounts"
+    assert r.json()["auth"].startswith("Bearer ey")
+    # Mutation without CSRF → 403; with CSRF → forwarded, Idempotency-Key passed through.
+    r = await harness.client.post(
+        "/api/transfers", json={"x": 1}, headers={"Idempotency-Key": "k-12345678"}
+    )
+    assert r.status_code == 403 and r.json()["code"] == "FORBIDDEN"
+    csrf = await harness.csrf()
+    r = await harness.client.post(
+        "/api/transfers",
+        json={"x": 1},
+        headers={"Idempotency-Key": "k-12345678", "X-CSRF-Token": csrf},
+    )
+    assert r.status_code == 200
+    assert r.json()["idem"] == "k-12345678" and r.json()["body"] == {"x": 1}
+
+
+async def test_unlisted_paths_and_methods(harness: Any) -> None:
+    await harness.login()
+    assert (await harness.client.get("/api/internal/anything")).status_code == 404
+    assert (await harness.client.get("/api/v1/accounts")).status_code == 404
+    assert (await harness.client.delete("/api/accounts")).status_code == 405
+
+
+async def test_unauthenticated_api_is_401(harness: Any) -> None:
+    assert (await harness.client.get("/api/accounts")).status_code == 401
+
+
+async def test_role_mismatch_is_403(harness: Any) -> None:
+    await harness.login(roles=("FRAUD_ANALYST",), username="ana.analyst")
+    assert (await harness.client.get("/api/accounts")).status_code == 403
+
+
+async def test_name_check_rate_limited(harness: Any, echo: Any) -> None:
+    await harness.login()
+    harness.router.route(host="pc").mock(side_effect=echo)
+    csrf = await harness.csrf()
+    codes = [
+        (
+            await harness.client.post(
+                "/api/payees/name-check", json={}, headers={"X-CSRF-Token": csrf}
+            )
+        ).status_code
+        for _ in range(21)
+    ]
+    assert codes[:20] == [200] * 20
+    assert codes[20] == 429
+
+
+async def test_logout_ends_session(harness: Any) -> None:
+    await harness.login()
+    csrf = await harness.csrf()
+    assert (await harness.client.post("/auth/logout")).status_code == 403  # CSRF required
+    r = await harness.client.post("/auth/logout", headers={"X-CSRF-Token": csrf})
+    assert r.status_code == 204
+    assert harness.router.routes[0].called  # Keycloak back-channel logout
+    assert (await harness.client.get("/auth/me")).status_code == 401
+
+
+async def test_idle_timeout(harness: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    await harness.login()
+    real = time.time
+    monkeypatch.setattr(time, "time", lambda: real() + 16 * 60)
+    assert (await harness.client.get("/auth/me")).status_code == 401
+
+
+async def test_security_headers(harness: Any) -> None:
+    r = await harness.client.get("/health/live")
+    for k in SECURITY_HEADERS:
+        assert k in r.headers
+    assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
+    assert (
+        "unsafe-inline"
+        not in r.headers["content-security-policy"].split("script-src")[1].split(";")[0]
+    )
+
+
+def test_open_redirect_protection() -> None:
+    assert _safe_return_to("/app/payees", ["CUSTOMER"]) == "/app/payees"
+    for bad in ("https://evil.example", "//evil.example", "/\\evil", "javascript:alert(1)", None):
+        assert _safe_return_to(bad, ["CUSTOMER"]) == "/app"
+    assert _safe_return_to(None, ["FRAUD_ANALYST"]) == "/ops"
+
+
+def test_truncate_ip() -> None:
+    assert truncate_ip("203.0.113.77") == "203.0.113.0"
+    assert truncate_ip("2001:db8:1234:5678::1") == "2001:db8:1234::"
+    assert truncate_ip("not-an-ip") is None
+
+
+def test_route_table_is_well_formed() -> None:
+    assert match("GET", "/accounts")
+    assert match("GET", "/accounts/0198a3b4-1111-7222-8333-444455556666/transactions")
+    assert match("GET", "/accounts/../internal") is None
+    assert all(r.roles for r in ROUTES)
+    keys = [(r.method, r.pattern) for r in ROUTES]
+    assert len(keys) == len(set(keys))

@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable
 import structlog
 from fastapi import FastAPI, Request, Response
 
-from pbip_common.errors import install_error_handlers
+from pbip_common.http_errors import install_error_handlers
 from pbip_common.ids import uuid7
 from pbip_common.metrics import install_metrics
 

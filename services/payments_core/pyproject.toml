@@ -1,0 +1,34 @@
+[project]
+name = "payments-core"
+version = "0.1.0"
+description = "Aurora payments_core: accounts, ledger, payees, transfers, fraud ops, audit"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pbip-common",
+    "pbip-features",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "gunicorn>=23",
+    "alembic>=1.14",
+    "rapidfuzz>=3.10",
+    "apscheduler>=3.10,<4",
+    "sse-starlette>=2.1",
+    "polars>=1.12",
+    "pyarrow>=18",
+    "pybreaker>=1.2",
+    "tenacity>=9.0",
+]
+
+[project.scripts]
+pbip-seed = "payments_core.seed.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/payments_core"]
+
+[tool.uv.sources]
+pbip-common = { workspace = true }
+pbip-features = { workspace = true }

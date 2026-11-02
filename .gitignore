@@ -19,3 +19,5 @@ data/out*/
 coverage.xml
 htmlcov/
 dist/
+infra/keycloak/dev-credentials.json
+reports/

@@ -1,0 +1,13 @@
+.git
+.venv
+**/__pycache__
+**/.pytest_cache
+.mypy_cache
+.ruff_cache
+node_modules
+**/node_modules
+data/out*
+infra/compose/.env
+infra/keycloak/dev-credentials*
+apps/web/dist
+mlruns

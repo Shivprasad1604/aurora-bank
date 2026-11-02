@@ -1,0 +1,86 @@
+"""payments_core workers: `python -m payments_core.workers <command>`.
+
+Commands: outbox-relay | audit-writer | scheduler | all
+"""
+
+from __future__ import annotations
+
+import asyncio
+import socket
+import sys
+from collections.abc import Awaitable, Callable
+
+import structlog
+from pbip_common.logging import configure_logging
+from pbip_common.outbox import OutboxRelay, run_relay_forever
+from sqlalchemy import text
+
+from payments_core import __version__
+from payments_core.bootstrap import Container, build_container
+from payments_core.infrastructure import tables as t
+from payments_core.settings import get_settings
+from payments_core.workers.consumers import AuditWriter
+
+log = structlog.get_logger(__name__)
+SCHEDULER_LOCK = 0x5343_4845_4455  # only one scheduler instance runs jobs
+
+
+async def outbox_relay(c: Container) -> None:
+    relay = OutboxRelay(t.outbox, c.sessionmaker, c.redis, c.clock, "payments_core")
+    await run_relay_forever(relay)
+
+
+async def audit_writer(c: Container) -> None:
+    await AuditWriter(c, f"audit-{socket.gethostname()}").run_forever()
+
+
+async def _every(seconds: float, name: str, job: Callable[[], Awaitable[object]]) -> None:
+    while True:
+        try:
+            await job()
+        except Exception:
+            log.exception("scheduled_job_failed", job=name)
+        await asyncio.sleep(seconds)
+
+
+async def scheduler(c: Container) -> None:
+    """Periodic jobs guarded by a session-level advisory lock (one active scheduler)."""
+    async with c.engine.connect() as conn:
+        lock = text("SELECT pg_try_advisory_lock(:k)")
+        # Polling a database lock held by another process; an asyncio.Event cannot observe it.
+        while not await conn.scalar(lock, {"k": SCHEDULER_LOCK}):  # noqa: ASYNC110
+            await asyncio.sleep(10)
+        log.info("scheduler_leader_acquired")
+        jobs = [
+            _every(6 * 3600, "reconciliation", c.reconciliation.run),
+        ]
+        jobs.extend(c.extras.get("scheduled_jobs", []))
+        await asyncio.gather(*jobs)
+
+
+COMMANDS: dict[str, Callable[[Container], Awaitable[None]]] = {
+    "outbox-relay": outbox_relay,
+    "audit-writer": audit_writer,
+    "scheduler": scheduler,
+}
+
+
+async def main(command: str) -> None:
+    settings = get_settings()
+    configure_logging(f"payments_core-{command}", __version__, settings.log_level)
+    c = build_container(settings)
+    try:
+        if command == "all":
+            await asyncio.gather(*(fn(c) for fn in COMMANDS.values()))
+        else:
+            await COMMANDS[command](c)
+    finally:
+        await c.close()
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if cmd != "all" and cmd not in COMMANDS:
+        sys.stderr.write(f"unknown command {cmd!r}; choose from {', '.join(COMMANDS)} or all\n")
+        raise SystemExit(2)
+    asyncio.run(main(cmd))
