@@ -1,6 +1,7 @@
 [importlinter]
 root_packages =
     payments_core
+    risk_engine
 include_external_packages = True
 
 [importlinter:contract:pc-layers]
@@ -27,3 +28,24 @@ forbidden_modules =
     starlette
     asyncpg
     alembic
+
+[importlinter:contract:re-layers]
+name = risk_engine layers (api -> application -> domain <- infrastructure)
+type = layers
+layers =
+    risk_engine.main
+    risk_engine.api | risk_engine.workers | risk_engine.seed
+    risk_engine.bootstrap
+    risk_engine.application | risk_engine.infrastructure
+    risk_engine.domain
+
+[importlinter:contract:re-domain-pure]
+name = risk_engine domain is pure
+type = forbidden
+source_modules =
+    risk_engine.domain
+forbidden_modules =
+    sqlalchemy
+    redis
+    httpx
+    fastapi

@@ -115,7 +115,7 @@ FIXTURES: list[dict[str, Any]] = [
         "id": "S2_safe_account_scam",
         "trigger": "new payee and high amount",
         "at": "2026-10-21T06:30:00Z",
-        "customer": _base("Kochi"),
+        "customer": _base("Kochi", 5_00_000_00),  # large balance: not a drain
         "payees": {
             "P_family": {"age_hours": 4000, "name_check": "MATCH", "reports": 0},
             "P_safe": {

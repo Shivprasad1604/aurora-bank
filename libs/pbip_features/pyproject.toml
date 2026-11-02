@@ -3,7 +3,7 @@ name = "pbip-features"
 version = "0.1.0"
 description = "Fraud feature definitions shared by the online feature store and offline training"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = ["redis>=5.2"]
 
 [build-system]
 requires = ["hatchling"]

@@ -1,0 +1,29 @@
+[project]
+name = "risk-engine"
+version = "0.1.0"
+description = "Aurora risk_engine: online features, rules DSL, ML scoring, assessments, governance"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pbip-common",
+    "pbip-features",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "gunicorn>=23",
+    "alembic>=1.14",
+    "polars>=1.12",
+    "pyarrow>=18",
+]
+
+[project.scripts]
+pbip-risk-seed = "risk_engine.seed:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/risk_engine"]
+
+[tool.uv.sources]
+pbip-common = { workspace = true }
+pbip-features = { workspace = true }

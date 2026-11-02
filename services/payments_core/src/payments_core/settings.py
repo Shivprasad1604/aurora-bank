@@ -16,6 +16,7 @@ class PaymentsSettings(CommonSettings):
     network_callback_secret: SecretStr = SecretStr("dev-only-network-callback-secret")
     risk_engine_url: str = "http://localhost:8002"
     risk_timeout_ms: int = 150
+    risk_client: str = "http"  # http | fake (tests/dev without a risk engine)
     mock_network_url: str = "http://localhost:8001/mock-network/v1"
     public_callback_base: str = "http://localhost:8001"
     smtp_host: str = "localhost"

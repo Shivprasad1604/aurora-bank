@@ -7,6 +7,7 @@ client-credentials token for workers). Validation pins the algorithm list, so
 
 from __future__ import annotations
 
+import contextlib
 import time
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -93,6 +94,11 @@ class JwksCache:
         resp.raise_for_status()
         self.set_keys(resp.json())
 
+    def warm(self) -> None:
+        """Fetch keys at start-up so the first request doesn't block the event loop."""
+        with contextlib.suppress(httpx.HTTPError):  # else fetched lazily on first use
+            self._refresh()
+
     def get(self, kid: str) -> PyJWK:
         stale = time.monotonic() - self._fetched_at > self._ttl
         if kid not in self._keys or stale:
@@ -115,6 +121,9 @@ class JwtValidator:
         self._issuer = issuer
         self._audience = audience
         self._leeway = leeway
+
+    def warm(self) -> None:
+        self._jwks.warm()
 
     def validate(self, token: str) -> Principal:
         try:

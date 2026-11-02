@@ -42,6 +42,7 @@ from payments_core.infrastructure.gateways import (
     ServiceTokenProvider,
     SmtpMailer,
 )
+from payments_core.infrastructure.risk_client import HttpRiskClient
 from payments_core.mock_network.network import MockNetwork
 from payments_core.settings import PaymentsSettings
 
@@ -171,3 +172,9 @@ def build_container(
     )
     c.extras["service_token"] = token
     return c
+
+
+def _risk_client(settings: PaymentsSettings, http: httpx.AsyncClient, token: Any) -> Any:
+    if settings.risk_client == "fake":
+        return FakeRiskClient()
+    return HttpRiskClient(settings.risk_engine_url, http, token, settings.risk_timeout_ms)

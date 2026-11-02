@@ -8,7 +8,7 @@ PNPM ?= pnpm
 COMPOSE_FILE := infra/compose/docker-compose.yml
 ENV_FILE := infra/compose/.env
 COMPOSE := docker compose -f $(COMPOSE_FILE) --env-file $(ENV_FILE)
-PY_PACKAGES := -p pbip_common -p pbip_features -p pbip_generator -p payments_core -p bff
+PY_PACKAGES := -p pbip_common -p pbip_features -p pbip_generator -p payments_core -p bff -p risk_engine -p fraud
 
 .PHONY: help env up up-infra up-all down logs ps lint fmt typecheck test test-live test-cov seed \
         gen-data gen-data-small fixtures clean
@@ -71,6 +71,7 @@ gen-data-small: ## Generate the small dataset (150 customers, 2 months)
 seed: ## Generate data and load it (DB + Keycloak users); safe to rerun
 	$(UV) run pbip-gen --customers 1000 --months 6 --seed 42 --out data/out
 	$(UV) run pbip-seed --data data/out --reset
+	$(UV) run pbip-risk-seed --data data/out
 
 clean: ## Remove caches and generated data
 	rm -rf .pytest_cache .mypy_cache .ruff_cache htmlcov coverage.xml data/out data/out-small

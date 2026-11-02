@@ -189,6 +189,52 @@ services:
       bff: {condition: service_healthy}
     restart: unless-stopped
 
+  risk-engine-migrate:
+    image: pbip/risk-engine:dev
+    build:
+      context: ../..
+      dockerfile: infra/docker/python.Dockerfile
+      args: {PACKAGE: risk-engine}
+    profiles: ["core"]
+    command: ["alembic", "-c", "services/risk_engine/alembic.ini", "upgrade", "head"]
+    environment:
+      MIGRATION_DATABASE_URL: postgresql+asyncpg://pbip_migrator:${PBIP_MIGRATOR_PASSWORD:-change-me-migrator}@postgres:5432/${POSTGRES_DB:-pbip}
+      PYTHONPATH: /app/services/risk_engine/src
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  risk-engine:
+    image: pbip/risk-engine:dev
+    pull_policy: never
+    profiles: ["core"]
+    command: ["gunicorn", "risk_engine.main:app", "-k", "uvicorn.workers.UvicornWorker",
+              "-b", "0.0.0.0:8002", "-w", "2", "--graceful-timeout", "20"]
+    environment: &re-env
+      ENV: ${ENV:-dev}
+      DATABASE_URL: postgresql+asyncpg://pbip_app:${PBIP_APP_PASSWORD:-change-me-app}@postgres:5432/${POSTGRES_DB:-pbip}
+      REDIS_URL: redis://redis:6379/0
+      OIDC_ISSUER: ${OIDC_PUBLIC_ISSUER:-http://localhost:8081/realms/aurora}
+      OIDC_JWKS_URL: http://keycloak:8080/realms/aurora/protocol/openid-connect/certs
+      OIDC_AUDIENCE: pbip-services
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    ports: ["8002:8002"]
+    depends_on: &re-deps
+      risk-engine-migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8002/health/ready').status==200 else 1)"]
+
+  risk-worker:
+    image: pbip/risk-engine:dev
+    pull_policy: never
+    profiles: ["core"]
+    command: ["python", "-m", "risk_engine.workers", "all"]
+    environment: *re-env
+    depends_on: *re-deps
+    restart: unless-stopped
+
 volumes:
   pgdata:
   redisdata:

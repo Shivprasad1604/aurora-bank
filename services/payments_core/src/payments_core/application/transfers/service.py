@@ -162,6 +162,7 @@ class TransfersService:
             "amount": {"amount_minor": t["amount_minor"], "currency": t["currency"]},
             "payee_id": str(t["payee_id"]) if t["payee_id"] else None,
             "risk_band": t.get("risk_band"),
+            "risk_decision_source": t.get("risk_decision_source"),
             "risk_score": t.get("risk_score"),
             "risk_assessment_id": str(t["risk_assessment_id"])
             if t.get("risk_assessment_id")

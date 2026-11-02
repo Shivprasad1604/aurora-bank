@@ -2,14 +2,14 @@
 
 Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end (results) of every phase.
 
-**Current phase:** Phase 3 — Risk engine core (in progress). Human instructed: build all phases continuously.
+**Current phase:** Phase 4 — Fraud ML & governance (next). Human instructed: build all phases continuously.
 
 ## Phases (SPEC Section 27)
 
 - [x] **Phase 0 — Foundations & data:** `make up` healthy; Money property tests pass; generator deterministic; CI green
 - [x] **Phase 1 — Ledger, accounts & BFF:** UC04-AC3, AC4; 100-debit concurrency test; login with MFA; authz/IDOR suites for existing endpoints
 - [x] **Phase 2 — Payees & transfers:** UC05-AC1..6; UC04-AC1, 2, 5, 6, 8, 9
-- [ ] **Phase 3 — Risk engine core:** UC09-AC1 (rules), AC2, AC3, AC4, AC8
+- [x] **Phase 3 — Risk engine core:** UC09-AC1 (rules), AC2, AC3, AC4, AC8
 - [ ] **Phase 4 — Fraud ML & governance:** UC09-AC5, AC6, AC7; model card generated
 - [ ] **Phase 5 — Alerts & cases:** UC10-AC1..6
 - [ ] **Phase 6 — Intelligence: analytics & recommendations:** UC11-AC1..5; UC12-AC1..6
@@ -87,7 +87,9 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 
 ## Blocked / deferred
 
-_None yet._
+- **Known environment flake (Windows/Docker Desktop):** once in several full runs, `test_100_concurrent_debits_never_negative` hit `ConnectionResetError [WinError 64]` from Docker Desktop's port forwarding while ~100 DB connections opened at once. Passes 3/3 in isolation and on rerun; not an application defect. CI on Linux is not affected. Not skipped or weakened.
+- **`pbip-risk-seed` takes ~7 min** (one Redis round trip per event). Batch/pipeline the replay in Phase 9.
+- **Prometheus metrics are per gunicorn worker** — configure multiprocess mode in Phase 9 (observability).
 
 ## Phase log
 
@@ -160,3 +162,16 @@ Human instruction (2026-11-03): build all phases continuously; kickoff resolutio
 **Verification:** `make lint typecheck test` green — **608 passed** (incl. 432-case exhaustive transition table). Live (`make test-live`): external transfer via BFF → payments_core → HTTP mock network → worker → signed callback → COMPLETED in ~5 s; MFA suite green.
 
 **Bugs found in verification:** JSONB key re-ordering made idempotent replays differ (now canonical JSON); repository methods named `list` shadowed the builtin in annotations; seed `--reset` wiped `limit_policies` (now preserved and self-healing); Keycloak TOTP replay protection in quick live re-runs (helper waits for the next code).
+
+### Phase 3 — Risk engine core (plan)
+
+- **`pbip_features`:** `CustomerState` + `TransferContext` → `compute_features()` (pure, shared online/offline); `FeatureStore` protocol with `InMemoryStore` (offline/training, fixtures) and `RedisStore` (online, pipelined reads ≤ 20 ms) applying identical update semantics (transfers, ledger balances, payees, logins, devices, cities, failed logins, password changes, payee reputation).
+- **`services/risk_engine`:** migration (`risk.assessments`, `rules`, `rulesets`, `backtests`, `model_deployments`, `drift_reports`, outbox, processed_events; seed rules R001–R011 as ruleset v1); rules DSL (safe JSON, ops `> >= < <= == != in not_in between`, `all/any/not`, validated against the registry); scoring (rule score, hard floors, `score = max(floor, rule_score)` until a model exists — ADR 0004 #9); reasons (fired rules + signals, real values, top 3); `POST /v1/score`, `GET /v1/assessments/{id}`, `/explain`; `RiskAssessed` via outbox; stream consumers updating features; async scoring of payee adds and logins; `pbip-risk-seed` (replays generated history into the online store).
+- **payments_core:** `HttpRiskClient` (150 ms timeout, circuit breaker 5 failures/30 s, half-open 15 s) applying the SPEC 13.5 fail-safe with `ENGINE_UNAVAILABLE` and `risk_failsafe_decisions_total`.
+- **Tests:** UC09-AC1 (8 fixtures, rules band + trigger reason), AC2 (live latency p99 at 50 req/s), AC3 (timeout, open circuit), AC4 (persistence + explain), AC8 (online/offline parity on replayed sample); DSL unit/property tests.
+
+### Phase 3 — results (2026-11-03)
+
+**Built:** `pbip_features` (pure `compute_features` over `CustomerState`, `InMemoryStore` + pipelined `RedisStore` with identical update semantics, fixture replay); `services/risk_engine` (migration with seed ruleset v1 R001–R011, safe JSON rules DSL validated against the registry, scoring with hard floors and rules-only blend until a model exists, plain-language reasons with real values + signals, `POST /v1/score`, assessments + `/explain`, `RiskAssessed` via outbox, stream consumers keeping online features current, async scoring of payee adds/logins and of fail-safe ALLOWs, `pbip-risk-seed`); `ml/fraud/features.py` offline training rows (chronological, leakage-free); payments_core `HttpRiskClient` (150 ms timeout, circuit breaker, SPEC 13.5 fail-safe, `risk_failsafe_decisions_total`) now the default; compose `risk-engine(-migrate)`, `risk-worker`; ADR 0006.
+
+**Verification:** `make lint typecheck test` → **647 passed**, import-linter 4/4 kept, mypy strict 139 files. Live suite 6/6 (MFA, external transfer, risk latency, fail-safe with the engine container stopped). All 8 fixtures hit their expected rules band with a trigger-naming reason, both in-memory and through the real Redis-backed API. Latency investigation (ADR 0006): p99 went from >4 s (host-measured, cold) to 82–89 ms (in-network, warmed, single-flight cache).

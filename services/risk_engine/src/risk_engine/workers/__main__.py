@@ -1,0 +1,45 @@
+"""risk_engine workers: `python -m risk_engine.workers [consumers|outbox-relay|all]`."""
+
+from __future__ import annotations
+
+import asyncio
+import socket
+import sys
+
+from pbip_common.logging import configure_logging
+from pbip_common.outbox import OutboxRelay, run_relay_forever
+
+from risk_engine import __version__
+from risk_engine.bootstrap import Container, build_container
+from risk_engine.infrastructure import tables as t
+from risk_engine.settings import get_settings
+from risk_engine.workers.consumers import consumers
+
+
+async def run_consumers(c: Container) -> None:
+    await asyncio.gather(*(h.run_forever() for h in consumers(c, socket.gethostname())))
+
+
+async def run_relay(c: Container) -> None:
+    await run_relay_forever(OutboxRelay(t.outbox, c.sessionmaker, c.redis, c.clock, "risk_engine"))
+
+
+async def main(cmd: str) -> None:
+    configure_logging(f"risk_engine-{cmd}", __version__, get_settings().log_level)
+    c = build_container(get_settings())
+    try:
+        jobs = {
+            "consumers": [run_consumers],
+            "outbox-relay": [run_relay],
+            "all": [run_consumers, run_relay],
+        }[cmd]
+        await asyncio.gather(*(j(c) for j in jobs))
+    finally:
+        await c.close()
+
+
+if __name__ == "__main__":
+    command = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if command not in ("consumers", "outbox-relay", "all"):
+        raise SystemExit(f"unknown command {command}")
+    asyncio.run(main(command))

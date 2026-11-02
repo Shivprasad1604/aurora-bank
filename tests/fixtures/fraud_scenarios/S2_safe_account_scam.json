@@ -1,7 +1,7 @@
 {
   "at": "2026-10-21T06:30:00Z",
   "customer": {
-    "balance_minor": 21000000,
+    "balance_minor": 50000000,
     "hours_since_password_change": 9999,
     "known_cities": [
       "Kochi"
