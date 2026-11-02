@@ -19,7 +19,7 @@ from payments_core import __version__
 from payments_core.bootstrap import Container, build_container
 from payments_core.infrastructure import tables as t
 from payments_core.settings import get_settings
-from payments_core.workers.consumers import AuditWriter
+from payments_core.workers.consumers import AuditWriter, ExternalPaymentSender
 
 log = structlog.get_logger(__name__)
 SCHEDULER_LOCK = 0x5343_4845_4455  # only one scheduler instance runs jobs
@@ -32,6 +32,15 @@ async def outbox_relay(c: Container) -> None:
 
 async def audit_writer(c: Container) -> None:
     await AuditWriter(c, f"audit-{socket.gethostname()}").run_forever()
+
+
+async def network_sender(c: Container) -> None:
+    await ExternalPaymentSender(c, f"sender-{socket.gethostname()}").run_forever()
+
+
+async def network_settlement(c: Container) -> None:
+    """The simulated external banks' own process: settles due payments, sends callbacks."""
+    await _every(1.0, "network_settlement", c.extras["mock_network"].settle_due)
 
 
 async def _every(seconds: float, name: str, job: Callable[[], Awaitable[object]]) -> None:
@@ -53,6 +62,8 @@ async def scheduler(c: Container) -> None:
         log.info("scheduler_leader_acquired")
         jobs = [
             _every(6 * 3600, "reconciliation", c.reconciliation.run),
+            _every(60, "payee_activation", c.payees.activate_due),
+            _every(5, "transfer_network_timeouts", c.transfers.expire_in_flight),
         ]
         jobs.extend(c.extras.get("scheduled_jobs", []))
         await asyncio.gather(*jobs)
@@ -62,6 +73,8 @@ COMMANDS: dict[str, Callable[[Container], Awaitable[None]]] = {
     "outbox-relay": outbox_relay,
     "audit-writer": audit_writer,
     "scheduler": scheduler,
+    "network-sender": network_sender,
+    "network-settlement": network_settlement,
 }
 
 

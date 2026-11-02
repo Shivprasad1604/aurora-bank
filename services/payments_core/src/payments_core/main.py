@@ -10,9 +10,10 @@ from pbip_common.logging import configure_logging
 from pbip_common.web import create_app
 
 from payments_core import __version__
-from payments_core.api import accounts, ops_audit
+from payments_core.api import accounts, ops_audit, payments
 from payments_core.bootstrap import Container, build_container
 from payments_core.infrastructure.db import db_ready
+from payments_core.mock_network import router as mock_network_router
 from payments_core.settings import get_settings
 
 
@@ -38,6 +39,8 @@ def build_app(container: Container | None = None) -> FastAPI:
     app = create_app("payments_core", __version__, {"db": _db, "redis": _redis}, lifespan=lifespan)
     app.include_router(accounts.router)
     app.include_router(ops_audit.router)
+    app.include_router(payments.router)
+    app.include_router(mock_network_router.router)
     return app
 
 

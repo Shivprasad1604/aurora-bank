@@ -19,7 +19,7 @@ from sqlalchemy import (
     Table,
     Text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, INET, JSONB, UUID
+from sqlalchemy.dialects.postgresql import INET, JSONB, UUID
 
 metadata = MetaData()
 P = "payments"
@@ -215,6 +215,147 @@ reconciliation_runs = Table(
     schema=P,
 )
 
+payees = Table(
+    "payees",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("customer_id", UUID(as_uuid=True), nullable=False),
+    Column("display_name", String(70), nullable=False),
+    Column("account_number_enc", Text, nullable=False),
+    Column("account_number_hmac", String(64), nullable=False),
+    Column("last4", String(4), nullable=False),
+    Column("bank_code", String(11), nullable=False),
+    Column("is_internal", Boolean, nullable=False),
+    Column("internal_account_id", UUID(as_uuid=True)),
+    Column("name_check_result", String(12), nullable=False),
+    Column("name_check_score", Integer, nullable=False),
+    Column("matched_name_masked", String(80)),
+    Column("no_match_acknowledged", Boolean, nullable=False),
+    Column("status", String(10), nullable=False),
+    _ts("cooling_until", True),
+    _ts("deleted_at", True),
+    _ts("created_at"),
+    _ts("updated_at"),
+    Column("version", Integer, nullable=False),
+    schema=P,
+)
+
+transfers = Table(
+    "transfers",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("customer_id", UUID(as_uuid=True), nullable=False),
+    Column("idempotency_key", String(128), nullable=False),
+    Column("request_hash", String(64), nullable=False),
+    Column("type", String(10), nullable=False),
+    Column("source_account_id", UUID(as_uuid=True), nullable=False),
+    Column("destination_account_id", UUID(as_uuid=True)),
+    Column("payee_id", UUID(as_uuid=True)),
+    Column("amount_minor", BigInteger, nullable=False),
+    Column("fee_minor", BigInteger, nullable=False),
+    Column("tax_minor", BigInteger, nullable=False),
+    Column("currency", String(3), nullable=False),
+    Column("reference", String(35), nullable=False),
+    Column("status", String(16), nullable=False),
+    Column("risk_assessment_id", UUID(as_uuid=True)),
+    Column("risk_band", String(8)),
+    Column("risk_score", Integer),
+    Column("risk_reasons", JSONB),
+    Column("risk_decision_source", String(10)),
+    _ts("risk_scored_at", True),
+    Column("scam_questionnaire", JSONB),
+    Column("challenge_id", UUID(as_uuid=True)),
+    Column("hold_id", UUID(as_uuid=True)),
+    Column("network_ref", String(64)),
+    Column("failure_code", String(40)),
+    Column("device_id", String(80)),
+    Column("ip_address", INET),
+    Column("city", String(60)),
+    _ts("completed_at", True),
+    _ts("created_at"),
+    _ts("updated_at"),
+    Column("version", Integer, nullable=False),
+    schema=P,
+)
+
+transfer_events = Table(
+    "transfer_events",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("transfer_id", UUID(as_uuid=True), nullable=False),
+    Column("from_status", String(16)),
+    Column("to_status", String(16), nullable=False),
+    Column("reason", String(200)),
+    Column("actor", String(64), nullable=False),
+    _ts("occurred_at"),
+    schema=P,
+)
+
+auth_challenges = Table(
+    "auth_challenges",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("customer_id", UUID(as_uuid=True), nullable=False),
+    Column("purpose", String(20), nullable=False),
+    Column("subject_id", UUID(as_uuid=True), nullable=False),
+    Column("binding_hash", String(64), nullable=False),
+    Column("code_hash", String(64), nullable=False),
+    Column("attempts", Integer, nullable=False),
+    Column("max_attempts", Integer, nullable=False),
+    Column("resend_count", Integer, nullable=False),
+    _ts("last_sent_at"),
+    _ts("expires_at"),
+    _ts("consumed_at", True),
+    _ts("created_at"),
+    schema=P,
+)
+
+limit_policies = Table(
+    "limit_policies",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("tier", String(20), nullable=False),
+    Column("limit_type", String(20), nullable=False),
+    Column("amount_minor", BigInteger),
+    Column("count", Integer),
+    Column("active", Boolean, nullable=False),
+    _ts("effective_from"),
+    schema=P,
+)
+
+external_accounts = Table(
+    "external_accounts",
+    metadata,
+    Column("bank_code", String(11), primary_key=True),
+    Column("account_number_hmac", String(64), primary_key=True),
+    Column("account_number_enc", Text, nullable=False),
+    Column("holder_name", String(120), nullable=False),
+    Column("status", String(10), nullable=False),
+    Column("is_mule", Boolean, nullable=False),
+    schema="network",
+)
+
+network_payments = Table(
+    "network_payments",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("network_ref", String(64), nullable=False, unique=True),
+    Column("originator_ref", String(64), nullable=False, unique=True),
+    Column("amount_minor", BigInteger, nullable=False),
+    Column("bank_code", String(11), nullable=False),
+    Column("account_number_hmac", String(64), nullable=False),
+    Column("status", String(10), nullable=False),
+    Column("planned_outcome", String(10), nullable=False),
+    _ts("settle_at"),
+    Column("callback_url", Text, nullable=False),
+    Column("callback_attempts", Integer, nullable=False),
+    _ts("callback_delivered_at", True),
+    Column("reject_reason", String(60)),
+    _ts("received_at"),
+    _ts("settled_at", True),
+    schema="network",
+)
+
 outbox = outbox_table(metadata, P)
 processed_events = processed_events_table(metadata, P)
 
@@ -241,4 +382,4 @@ audit_events = Table(
     schema="audit",
 )
 
-__all__ = ["ARRAY", "metadata"]
+__all__ = ["metadata"]

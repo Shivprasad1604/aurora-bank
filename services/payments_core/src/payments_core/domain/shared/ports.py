@@ -21,11 +21,20 @@ class EventSink(Protocol):
 
 
 class Actor(Protocol):
-    actor_type: str  # CUSTOMER | STAFF | SYSTEM | SERVICE
-    actor_id: str | None
-    ip: str | None
-    user_agent: str | None
-    device_id: str | None
+    @property
+    def actor_type(self) -> str: ...  # CUSTOMER | STAFF | SYSTEM | SERVICE
+
+    @property
+    def actor_id(self) -> str | None: ...
+
+    @property
+    def ip(self) -> str | None: ...
+
+    @property
+    def user_agent(self) -> str | None: ...
+
+    @property
+    def device_id(self) -> str | None: ...
 
 
 class AuditSink(Protocol):

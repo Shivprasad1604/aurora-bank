@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from typing import Any, Protocol
 
@@ -30,6 +30,10 @@ class Tx(Protocol):
 
     @property
     def audit(self) -> AuditSink: ...
+
+    def after_commit(self, fn: Callable[[], Awaitable[None]]) -> None:
+        """Schedule a side effect that must only happen if the transaction commits."""
+        ...
 
     def repo(self, name: str) -> Any:
         """Module repositories registered by later modules (payees, transfers, fraud_ops…)."""

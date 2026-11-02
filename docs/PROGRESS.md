@@ -2,13 +2,13 @@
 
 Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end (results) of every phase.
 
-**Current phase:** Phase 2 — Payees & transfers (in progress). Human instructed: build all phases continuously.
+**Current phase:** Phase 3 — Risk engine core (in progress). Human instructed: build all phases continuously.
 
 ## Phases (SPEC Section 27)
 
 - [x] **Phase 0 — Foundations & data:** `make up` healthy; Money property tests pass; generator deterministic; CI green
 - [x] **Phase 1 — Ledger, accounts & BFF:** UC04-AC3, AC4; 100-debit concurrency test; login with MFA; authz/IDOR suites for existing endpoints
-- [ ] **Phase 2 — Payees & transfers:** UC05-AC1..6; UC04-AC1, 2, 5, 6, 8, 9
+- [x] **Phase 2 — Payees & transfers:** UC05-AC1..6; UC04-AC1, 2, 5, 6, 8, 9
 - [ ] **Phase 3 — Risk engine core:** UC09-AC1 (rules), AC2, AC3, AC4, AC8
 - [ ] **Phase 4 — Fraud ML & governance:** UC09-AC5, AC6, AC7; model card generated
 - [ ] **Phase 5 — Alerts & cases:** UC10-AC1..6
@@ -35,7 +35,7 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 | UC04-AC6 | External reject/timeout reversed within 60 s + notified | 2 | ☐ | |
 | UC04-AC7 | Confirm p95 < 800 ms at 30 TPS (k6) | 9 | ☐ | |
 | UC04-AC8 | Frozen customer → `ACCOUNT_FROZEN` | 2 | ☐ | |
-| UC04-AC9 | Money = integer minor units + currency; floats → 422 | 0 (lib), 2 (APIs) | ◐ | `libs/pbip_common/tests/test_basics.py::test_float_money_rejected_with_422` |
+| UC04-AC9 | Money = integer minor units + currency; floats → 422 | 0 (lib), 2 (APIs) | ✅ | `test_transfers.py::test_float_amount_rejected`, `test_basics.py::test_float_money_rejected_with_422` |
 | UC09-AC1 | 8 scenario fixtures → expected band + trigger reason | 3 (rules), 4 (ML) | ☐ | |
 | UC09-AC2 | Scoring p99 < 150 ms at 50 req/s | 3 | ☐ | |
 | UC09-AC3 | Timeout/open circuit → fail-safe, `ENGINE_UNAVAILABLE` | 3 | ☐ | |
@@ -142,3 +142,21 @@ Human instruction (2026-11-03): build all phases continuously; kickoff resolutio
 - Bugs found and fixed during verification: Keycloak JWKS includes an encryption key (now filtered to signing keys); seed final balances computed in non-chronological order (now Σ entries); reset dropped system ledger accounts (now preserved).
 
 **Notes:** This machine has a native PostgreSQL on 5432, so the local `.env` sets `POSTGRES_HOST_PORT=5433` (compose default stays 5432).
+
+### Phase 2 — Payees & transfers (plan)
+
+- **Migration 0002:** `payees`, `transfers`, `transfer_events`, `auth_challenges`, `limit_policies` (seeded), `network.external_accounts`, `network.network_payments`.
+- **Domain:** name normalisation + `rapidfuzz.token_sort_ratio` bands; payee lifecycle `PENDING → COOLING → ACTIVE → DELETED`; transfer state machine as an explicit transition table (illegal transitions raise and log a security event); fees (₹2.50/₹5 + 18% GST HALF_EVEN); limits; scam questionnaire; OTP (6 digits, HMAC-SHA256 + pepper, binding hash, 5-min expiry, 3 attempts, resend after 30 s max 3).
+- **Application:** `PayeesService` (name check with 20/h per-customer limit in the service, add → OTP → COOLING, delete, activation job), `TransfersService` (create with idempotency, questionnaire, OTP resend, confirm with row lock + re-score after 120 s, cancel, HELD placement, external saga: hold → outbox command → network → HMAC callback → capture or release → REVERSED; 30 s timeout job), `IdempotencyService` (Redis `SET NX` + Postgres record, request-hash mismatch → 409), notifications (in-app + Mailpit email), SSE via Redis pub/sub, dev OTP inbox (ENV=dev only).
+- **Risk client interface** + deterministic `FakeRiskClient` (HTTP client + fail-safe arrive in Phase 3).
+- **mock_network module:** own schema, HTTP router `/mock-network/v1/*`, behaviour config (delay 2–15 s, reject 2%, timeout 1%, forced outcomes), settlement worker posting HMAC-signed callbacks; payments_core calls it over HTTP through `NetworkClient`.
+- **Seed:** historical payees, external accounts and completed transfers.
+- **Tests:** UC05-AC1..6, UC04-AC1, AC2, AC5, AC6, AC8, AC9; state-machine exhaustive table test; IDOR for payees/transfers; authz.
+
+### Phase 2 — results (2026-11-03)
+
+**Built:** migration 0002 (payees, transfers, transfer_events, auth_challenges, limit_policies, network schema); payee domain (normalised `token_sort_ratio` name check, masking, lifecycle); transfer state machine (explicit table; illegal transitions raise + `security_events_total`), fees, limits, questionnaire; OTP (HMAC + pepper, binding hash, 5 min, 3 attempts, resend rules); `PayeesService`, `TransfersService` (idempotent create/confirm, re-score after 120 s, HOLD → HELD with reserved funds, release/reject for fraud ops, external saga with hold → command → network → HMAC callback → capture/release, 30 s timeout job), `IdempotencyService` (Redis SET NX + Postgres record, business errors replayed, canonical JSON), notifications (in-app + Mailpit after commit), dev OTP inbox (dev/test only), SSE status via Redis pub/sub, `mock_network` module (own schema, HTTP API, behaviour config, settlement worker with signed callbacks), risk client interface + deterministic fake, after-commit hooks on the unit of work; seed now loads 5,340 payees, 31,285 historical transfers, external bank directory and settlements.
+
+**Verification:** `make lint typecheck test` green — **608 passed** (incl. 432-case exhaustive transition table). Live (`make test-live`): external transfer via BFF → payments_core → HTTP mock network → worker → signed callback → COMPLETED in ~5 s; MFA suite green.
+
+**Bugs found in verification:** JSONB key re-ordering made idempotent replays differ (now canonical JSON); repository methods named `list` shadowed the builtin in annotations; seed `--reset` wiped `limit_policies` (now preserved and self-healing); Keycloak TOTP replay protection in quick live re-runs (helper waits for the next code).

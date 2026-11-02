@@ -65,6 +65,7 @@ ROUTES: tuple[Route, ...] = (
     # --- transfers
     R("POST", "/transfers", C, PAYMENTS, "/v1/transfers", (rl.TRANSFER_CREATE,)),
     R("GET", "/transfers", C, PAYMENTS, "/v1/transfers"),
+    R("GET", "/transfers/questions", C, PAYMENTS, "/v1/transfers/questions"),
     R("GET", f"/transfers/{ID}", C, PAYMENTS, "/v1/transfers/{id}"),
     R("POST", f"/transfers/{ID}/questionnaire", C, PAYMENTS, "/v1/transfers/{id}/questionnaire"),
     R("POST", f"/transfers/{ID}/otp/resend", C, PAYMENTS, "/v1/transfers/{id}/otp/resend"),

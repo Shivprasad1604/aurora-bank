@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any, ClassVar
 
@@ -52,6 +52,11 @@ class SqlTx:
         self.outbox = outbox
         self.context = context  # e.g. trace_id, settings, cipher
         self._repos: dict[str, Any] = {}
+        self.after_commit_hooks: list[Callable[[], Awaitable[None]]] = []
+
+    def after_commit(self, fn: Callable[[], Awaitable[None]]) -> None:
+        """Run `fn` only if the transaction commits (emails, SSE pushes, dev OTP inbox)."""
+        self.after_commit_hooks.append(fn)
 
     @classmethod
     def register(cls, name: str, factory: RepoFactory) -> None:
@@ -92,8 +97,15 @@ class SqlUnitOfWork:
 
     @asynccontextmanager
     async def __call__(self) -> AsyncIterator[SqlTx]:
-        async with self._sm() as session, session.begin():
-            yield SqlTx(session, self._clock, self._outbox, self._context)
+        async with self._sm() as session:
+            async with session.begin():
+                tx = SqlTx(session, self._clock, self._outbox, self._context)
+                yield tx
+            for hook in tx.after_commit_hooks:
+                try:
+                    await hook()
+                except Exception:
+                    log.exception("after_commit_hook_failed")
 
 
 async def db_ready(engine: AsyncEngine) -> bool:

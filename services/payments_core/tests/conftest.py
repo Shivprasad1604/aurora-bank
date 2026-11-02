@@ -13,6 +13,7 @@ from typing import Any
 from uuid import UUID
 
 import fakeredis.aioredis
+import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -24,7 +25,10 @@ from payments_core.application.ledger.service import (
     SystemAccount,
 )
 from payments_core.bootstrap import Container, build_container
+from payments_core.domain.gateways import NetworkPaymentStatus
+from payments_core.infrastructure.gateways import FakeRiskClient, NullMailer
 from payments_core.infrastructure.ledger_repository import clear_system_cache
+from payments_core.main import build_app
 from payments_core.settings import PaymentsSettings
 from pbip_common.clock import FixedClock
 from pbip_common.ids import uuid7
@@ -43,7 +47,9 @@ from testcontainers.postgres import PostgresContainer
 
 SERVICE_DIR = Path(__file__).resolve().parents[1]
 TRUNCATE = (
-    "TRUNCATE payments.journal_entries, payments.journals, payments.holds, "
+    "TRUNCATE payments.transfer_events, payments.transfers, payments.auth_challenges, "
+    "payments.payees, network.network_payments, network.external_accounts, "
+    "payments.journal_entries, payments.journals, payments.holds, "
     "payments.idempotency_records, payments.notifications, payments.outbox, "
     "payments.processed_events, payments.reconciliation_runs, audit.audit_events CASCADE"
 )
@@ -129,15 +135,67 @@ async def container(
     clear_system_cache()
     settings = PaymentsSettings(database_url=pg.app_url, env="test")
     engine = create_async_engine(pg.app_url, pool_size=60, max_overflow=60)
+    network = DirectNetwork()
     c = build_container(
         settings,
         clock=clock,
         engine=engine,
         redis=fakeredis.aioredis.FakeRedis(),
         validator=issuer.validator(),
+        risk=FakeRiskClient(),
+        network=network,
+        mailer=NullMailer(),
     )
+    network.net = c.extras["mock_network"]
     yield c
     await c.close()
+
+
+class DirectNetwork:
+    """NetworkGateway adapter that calls the in-process MockNetwork (no HTTP hop)."""
+
+    net: Any = None
+    callback_url = "http://pc/v1/internal/network/callbacks"
+
+    async def name_lookup(self, bank_code: str, account_number: str) -> str | None:
+        name: str | None = await self.net.name_lookup(bank_code, account_number)
+        return name
+
+    async def submit(
+        self,
+        originator_ref: str,
+        amount_minor: int,
+        currency: str,
+        bank_code: str,
+        account_number: str,
+    ) -> str:
+        r = await self.net.submit(
+            originator_ref, amount_minor, bank_code, account_number, self.callback_url
+        )
+        return str(r["network_ref"])
+
+    async def status(self, network_ref: str) -> NetworkPaymentStatus | None:
+        r = await self.net.get(network_ref)
+        if r is None:
+            return None
+        return NetworkPaymentStatus(r["network_ref"], r["status"], r["reject_reason"])
+
+
+@pytest.fixture
+def risk(container: Container) -> FakeRiskClient:
+    r: FakeRiskClient = container.transfers._risk  # type: ignore[assignment]
+    return r
+
+
+@pytest.fixture
+async def client(container: Container) -> AsyncIterator[httpx.AsyncClient]:
+    app = build_app(container)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://pc") as cl:
+            # The mock network delivers its HMAC-signed callbacks into this same app.
+            container.extras["mock_network"]._http = cl
+            yield cl
 
 
 @dataclass

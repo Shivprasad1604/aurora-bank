@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 
 import httpx
@@ -79,6 +80,13 @@ def login(client: httpx.Client, username: str, password: str, otp_secret: str) -
     action, fields = _form(otp_page.text, "kc-otp-login-form")
     fields["otp"] = totp(otp_secret)
     done = client.post(action, data=fields, follow_redirects=False)
+    if done.status_code == 200:
+        # Keycloak refuses a code already used in this 30 s window (replay protection), so a
+        # quick re-run needs the next code — exactly what a person would type.
+        time.sleep(30 - time.time() % 30 + 1)
+        action, fields = _form(done.text, "kc-otp-login-form")
+        fields["otp"] = totp(otp_secret)
+        done = client.post(action, data=fields, follow_redirects=False)
     assert done.status_code == 302 and "/auth/callback" in done.headers["location"]
     cb = client.get(done.headers["location"], follow_redirects=False)
     assert cb.status_code == 302, cb.text

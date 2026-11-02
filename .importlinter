@@ -11,7 +11,7 @@ layers =
     payments_core.api
     payments_core.workers | payments_core.seed
     payments_core.bootstrap
-    payments_core.application | payments_core.infrastructure
+    payments_core.application | payments_core.infrastructure | payments_core.mock_network
     payments_core.domain
 
 [importlinter:contract:pc-domain-pure]

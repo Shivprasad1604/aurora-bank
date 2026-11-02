@@ -37,6 +37,8 @@ class LoadStats:
     accounts: int = 0
     journals: int = 0
     entries: int = 0
+    payees: int = 0
+    transfers: int = 0
 
 
 def _uuid(value: str) -> uuid.UUID:
@@ -85,7 +87,7 @@ async def _reset(conn: asyncpg.Connection) -> None:
         "SELECT schemaname || '.' || tablename AS t FROM pg_tables "
         "WHERE schemaname IN ('payments','fraud_ops','audit','network') "
         "AND tablename NOT IN ('alembic_version', 'ledger_accounts', 'balances', 'accounts', "
-        "'customer_profile', 'customers_ref')"
+        "'customer_profile', 'customers_ref', 'limit_policies')"
     )
     names = ", ".join(r["t"] for r in tables)
     async with conn.transaction():
@@ -104,6 +106,17 @@ async def _reset(conn: asyncpg.Connection) -> None:
 
 
 async def _ensure_system_accounts(conn: asyncpg.Connection) -> None:
+    """System ledger accounts and default limit policies are reference data from migrations;
+    restore them if a previous (older) reset removed them."""
+    await conn.execute("""
+        INSERT INTO payments.limit_policies (id, tier, limit_type, amount_minor, count)
+        SELECT gen_random_uuid(), tier, lt, amt, cnt FROM
+          (VALUES ('PER_TXN', 20000000, NULL), ('DAILY_AMOUNT', 50000000, NULL),
+                  ('DAILY_COUNT', NULL, 50), ('COOLING_PAYEE_24H', 5000000, NULL),
+                  ('MIN_AMOUNT', 100, NULL)) AS v(lt, amt, cnt)
+        CROSS JOIN (VALUES ('STANDARD'), ('PREMIER')) AS t(tier)
+        WHERE NOT EXISTS (SELECT 1 FROM payments.limit_policies);
+    """)
     await conn.execute("""
         INSERT INTO payments.ledger_accounts (id, kind, system_code, currency)
         SELECT gen_random_uuid(), 'SYSTEM', code, 'INR'
@@ -450,4 +463,206 @@ async def _load(
             bal,
             lid,
         )
+    await _load_payments(conn, data_dir, cipher, hmac_key, now, stats)
     log.info("seed_loaded", **stats.__dict__)
+
+
+async def _load_payments(
+    conn: asyncpg.Connection,
+    data_dir: Path,
+    cipher: EnvelopeCipher,
+    hmac_key: bytes,
+    now: datetime,
+    stats: LoadStats,
+) -> None:
+    """External bank directory, payees, historical transfers and their network settlements."""
+    ext = pl.read_parquet(data_dir / "external_accounts.parquet")
+    await conn.copy_records_to_table(
+        "external_accounts",
+        schema_name="network",
+        columns=[
+            "bank_code",
+            "account_number_hmac",
+            "account_number_enc",
+            "holder_name",
+            "status",
+            "is_mule",
+        ],
+        records=[
+            (
+                e["bank_code"],
+                hmac_hex(hmac_key, f"acct:{e['account_number']}"),
+                cipher.encrypt(e["account_number"], aad=b"network"),
+                e["holder_name"],
+                e["status"],
+                e["is_mule"],
+            )
+            for e in ext.iter_rows(named=True)
+        ],
+    )
+    payees = pl.read_parquet(data_dir / "payees.parquet")
+    cooling = timedelta(hours=24)
+    seen: set[tuple[str, str, str]] = set()
+
+    def status_of(p: dict[str, Any]) -> str:
+        key = (p["customer_id"], p["account_number"], p["bank_code"])
+        if key in seen:  # the generator can pick the same account twice; keep the first
+            return "DELETED"
+        seen.add(key)
+        return "ACTIVE" if p["created_at"] + cooling <= now else "COOLING"
+
+    await conn.copy_records_to_table(
+        "payees",
+        schema_name="payments",
+        columns=[
+            "id",
+            "customer_id",
+            "display_name",
+            "account_number_enc",
+            "account_number_hmac",
+            "last4",
+            "bank_code",
+            "is_internal",
+            "internal_account_id",
+            "name_check_result",
+            "name_check_score",
+            "matched_name_masked",
+            "no_match_acknowledged",
+            "status",
+            "cooling_until",
+            "created_at",
+            "updated_at",
+            "version",
+        ],
+        records=[
+            (
+                _uuid(p["payee_id"]),
+                _uuid(p["customer_id"]),
+                p["display_name"][:70],
+                cipher.encrypt(p["account_number"], aad=b"payee"),
+                hmac_hex(hmac_key, f"acct:{p['account_number']}"),
+                p["account_number"][-4:],
+                p["bank_code"],
+                p["is_internal"],
+                _uuid(p["internal_account_id"]) if p["internal_account_id"] else None,
+                p["name_check_result"],
+                p["name_check_score"],
+                None,
+                p["no_match_acknowledged"],
+                status_of(p),
+                p["created_at"] + cooling,
+                p["created_at"],
+                now,
+                0,
+            )
+            for p in payees.iter_rows(named=True)
+        ],
+    )
+    transfers = pl.read_parquet(data_dir / "transfers.parquet")
+    rows, events, net = [], [], []
+    ids = _Ids()
+    for t in transfers.iter_rows(named=True):
+        tid, ts = _uuid(t["transfer_id"]), t["occurred_at"]
+        rows.append(
+            (
+                tid,
+                _uuid(t["customer_id"]),
+                f"seed-{t['transfer_id']}",
+                "seed",
+                t["type"],
+                _uuid(t["source_account_id"]),
+                _uuid(t["destination_account_id"]) if t["destination_account_id"] else None,
+                _uuid(t["payee_id"]) if t["payee_id"] else None,
+                t["amount_minor"],
+                t["fee_minor"],
+                t["tax_minor"],
+                "INR",
+                t["reference"][:35],
+                "COMPLETED",
+                "ALLOW",
+                0,
+                t["device_id"],
+                t["city"],
+                ts,
+                ts,
+                ts,
+                0,
+            )
+        )
+        events.append((ids.at(ts), tid, None, "COMPLETED", "Historical (seed)", "seed", ts))
+        if t["type"] == "EXTERNAL":
+            net.append(
+                (
+                    ids.at(ts),
+                    f"NETSEED{t['transfer_id'][-20:]}".upper(),
+                    t["transfer_id"],
+                    t["amount_minor"],
+                    "SEED",
+                    "seed",
+                    "SETTLED",
+                    "SETTLED",
+                    ts,
+                    "seed",
+                    0,
+                    ts,
+                    ts,
+                    ts,
+                )
+            )
+    await conn.copy_records_to_table(
+        "transfers",
+        schema_name="payments",
+        columns=[
+            "id",
+            "customer_id",
+            "idempotency_key",
+            "request_hash",
+            "type",
+            "source_account_id",
+            "destination_account_id",
+            "payee_id",
+            "amount_minor",
+            "fee_minor",
+            "tax_minor",
+            "currency",
+            "reference",
+            "status",
+            "risk_band",
+            "risk_score",
+            "device_id",
+            "city",
+            "completed_at",
+            "created_at",
+            "updated_at",
+            "version",
+        ],
+        records=rows,
+    )
+    await conn.copy_records_to_table(
+        "transfer_events",
+        schema_name="payments",
+        columns=["id", "transfer_id", "from_status", "to_status", "reason", "actor", "occurred_at"],
+        records=events,
+    )
+    await conn.copy_records_to_table(
+        "network_payments",
+        schema_name="network",
+        columns=[
+            "id",
+            "network_ref",
+            "originator_ref",
+            "amount_minor",
+            "bank_code",
+            "account_number_hmac",
+            "status",
+            "planned_outcome",
+            "settle_at",
+            "callback_url",
+            "callback_attempts",
+            "callback_delivered_at",
+            "received_at",
+            "settled_at",
+        ],
+        records=net,
+    )
+    stats.payees, stats.transfers = payees.height, transfers.height

@@ -281,6 +281,54 @@ paths:
             text/event-stream:
               schema: {type: string}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/payees/{payee_id}/otp/resend:
+    post:
+      tags: [payees]
+      operationId: resendPayeeOtp
+      parameters: [{$ref: "#/components/parameters/PayeeId"}]
+      responses:
+        "202":
+          description: A new code was sent (after 30 s; at most 3 resends)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  challenge_expires_at: {type: string, format: date-time}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/transfers/questions:
+    get:
+      tags: [transfers]
+      operationId: transferQuestions
+      summary: The scam-safety questionnaire shown on STEP_UP
+      responses:
+        "200":
+          description: Questions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        key: {type: string}
+                        text: {type: string}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/dev/otp-inbox:
+    get:
+      tags: [notifications]
+      operationId: devOtpInbox
+      summary: ENV=dev/test only — recent OTPs for the caller (demo convenience)
+      responses:
+        "200":
+          description: Recent codes
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
   /v1/notifications:
     get:
       tags: [notifications]

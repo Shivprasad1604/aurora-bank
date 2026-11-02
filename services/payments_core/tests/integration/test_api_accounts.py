@@ -1,4 +1,3 @@
-from collections.abc import AsyncIterator
 from datetime import timedelta
 
 import httpx
@@ -11,20 +10,10 @@ from payments_core.application.ledger.service import (
     SystemAccount,
 )
 from payments_core.bootstrap import Container
-from payments_core.main import build_app
 from pbip_common.money import Money
 from pbip_common.testing import TokenIssuer
 
 pytestmark = pytest.mark.integration
-
-
-@pytest.fixture
-async def client(container: Container) -> AsyncIterator[httpx.AsyncClient]:
-    app = build_app(container)
-    async with app.router.lifespan_context(app):
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://pc") as cl:
-            yield cl
 
 
 async def _spend(c: Container, ledger_id, amount: int, merchant: str, code: str) -> None:
