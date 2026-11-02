@@ -1,0 +1,137 @@
+{
+  "at": "2026-10-27T09:30:00Z",
+  "customer": {
+    "balance_minor": 21000000,
+    "hours_since_password_change": 9999,
+    "known_cities": [
+      "Lucknow"
+    ],
+    "known_devices": [
+      "dev-home-phone"
+    ],
+    "tenure_days": 900,
+    "usual_city": "Lucknow",
+    "usual_login_hour": 15
+  },
+  "events": [
+    {
+      "city": "Lucknow",
+      "device": "dev-unknown-9",
+      "offset_s": -300,
+      "type": "login_succeeded"
+    },
+    {
+      "amount_minor": 1700000,
+      "city": "Lucknow",
+      "device": "dev-unknown-9",
+      "offset_s": 0,
+      "payee": "P_family",
+      "questionnaire_flag": false,
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    }
+  ],
+  "expected": {
+    "band": "STEP_UP",
+    "label": "FRAUD_ATO",
+    "reason_codes_any": [
+      "NEW_DEVICE"
+    ],
+    "rules_band": "ALLOW"
+  },
+  "history": [
+    {
+      "amount_minor": 1200000,
+      "offset_s": -6912000,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 1500000,
+      "offset_s": -6393600,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 800000,
+      "offset_s": -5875200,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 2000000,
+      "offset_s": -5356800,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 1000000,
+      "offset_s": -4838400,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 1800000,
+      "offset_s": -4320000,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 900000,
+      "offset_s": -3801600,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 1400000,
+      "offset_s": -3283200,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 1100000,
+      "offset_s": -2764800,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 1600000,
+      "offset_s": -2246400,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 1300000,
+      "offset_s": -1728000,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 2000000,
+      "offset_s": -1209600,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    }
+  ],
+  "id": "S8_subtle_new_device",
+  "payees": {
+    "P_family": {
+      "age_hours": 400,
+      "name_check": "MATCH",
+      "reports": 0
+    }
+  },
+  "trigger": "new device (ML: unusual behaviour)"
+}

@@ -91,4 +91,16 @@ _None yet._
 
 ## Phase log
 
-_Phase plans and results are appended here._
+### Phase 0 — Foundations & data (plan)
+
+Human instruction (2026-11-03): build all phases continuously; kickoff resolutions 1–8 accepted by default.
+
+- **Workspaces:** root `pyproject.toml` (uv workspace, Python 3.12) with members `libs/pbip_common`, `libs/pbip_features`, `data/generator`; root `package.json` + `pnpm-workspace.yaml` (`apps/*`, `packages/*`).
+- **`pbip_common`:** `money` (Money, en-IN format, GST helper), `ids` (uuid7), `errors` (DomainError hierarchy + RFC 9457 problem+json handler), `settings` (pydantic-settings base), `logging` (structlog JSON + PII masking processor), `metrics` (Prometheus helpers + `/metrics` app), `clock` (Clock protocol, SystemClock, FixedClock), `auth` (Principal, roles, JWT validator with JWKS cache), `outbox` (envelope, SQLAlchemy outbox table, `OutboxWriter`), `streams` (consumer base: XREADGROUP, idempotency via `processed_events`, retry, DLQ after 5, XAUTOCLAIM).
+- **Tests:** Money hypothesis property tests; uuid7 ordering; problem+json mapping; log masking; clock; JWT validation (incl. `alg=none`, wrong audience, expired); envelope schema; consumer DLQ logic with fakeredis.
+- **Generator (`data/generator`, CLI `pbip-gen`):** personas, accounts, 6 months of transactions, payees, payee transfers, logins/devices, clickstream sessions, product holdings, risk profiles, adoption labels, 8 fraud scenarios (~1.5% of payee transfers, ≥ 10% subtle); Parquet + CSV output; `--small`; deterministic (hash test); scenario fixtures to `tests/fixtures/fraud_scenarios/`.
+- **Infra:** `infra/compose/docker-compose.yml` profile `core` (pgvector/pg16, redis 7, Keycloak 26 with `aurora` realm import, Mailpit, MLflow); `.env.example`; Postgres init script creating per-service schemas.
+- **Keycloak realm:** roles, `aurora-bff` confidential client, TOTP required, password policy, brute-force protection.
+- **Contracts:** first drafts of 5 OpenAPI files + event envelope JSON Schema; Spectral ruleset.
+- **Tooling:** Makefile (`up`, `down`, `logs`, `lint`, `typecheck`, `test`, `gen-data`), pre-commit, `.github/workflows/ci.yml` skeleton, PR template, CODEOWNERS, dependabot.
+- **ADRs:** 0001 modular monolith, 0002 outbox + Redis Streams, 0003 ledger design; plus 0004 kickoff spec clarifications.

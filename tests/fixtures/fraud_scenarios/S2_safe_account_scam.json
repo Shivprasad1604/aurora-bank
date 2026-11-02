@@ -1,0 +1,150 @@
+{
+  "at": "2026-10-21T06:30:00Z",
+  "customer": {
+    "balance_minor": 21000000,
+    "hours_since_password_change": 9999,
+    "known_cities": [
+      "Kochi"
+    ],
+    "known_devices": [
+      "dev-home-phone"
+    ],
+    "tenure_days": 900,
+    "usual_city": "Kochi",
+    "usual_login_hour": 15
+  },
+  "events": [
+    {
+      "city": "Kochi",
+      "device": "dev-home-phone",
+      "offset_s": -1500,
+      "type": "login_succeeded"
+    },
+    {
+      "offset_s": -1200,
+      "payee": "P_safe",
+      "type": "payee_added"
+    },
+    {
+      "amount_minor": 18000000,
+      "city": "Kochi",
+      "device": "dev-home-phone",
+      "offset_s": 0,
+      "payee": "P_safe",
+      "questionnaire_flag": true,
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    }
+  ],
+  "expected": {
+    "band": "HOLD",
+    "label": "SCAM_APP",
+    "reason_codes_any": [
+      "R006",
+      "R009",
+      "R010"
+    ],
+    "rules_band": "HOLD"
+  },
+  "history": [
+    {
+      "amount_minor": 1200000,
+      "offset_s": -6912000,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 1500000,
+      "offset_s": -6393600,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 800000,
+      "offset_s": -5875200,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 2000000,
+      "offset_s": -5356800,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 1000000,
+      "offset_s": -4838400,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 1800000,
+      "offset_s": -4320000,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 900000,
+      "offset_s": -3801600,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 1400000,
+      "offset_s": -3283200,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 1100000,
+      "offset_s": -2764800,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 1600000,
+      "offset_s": -2246400,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 1300000,
+      "offset_s": -1728000,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    },
+    {
+      "amount_minor": 2000000,
+      "offset_s": -1209600,
+      "payee": "P_family",
+      "transfer_type": "EXTERNAL",
+      "type": "transfer"
+    }
+  ],
+  "id": "S2_safe_account_scam",
+  "payees": {
+    "P_family": {
+      "age_hours": 4000,
+      "name_check": "MATCH",
+      "reports": 0
+    },
+    "P_safe": {
+      "added_offset_s": -1200,
+      "age_hours": 0.3,
+      "name_check": "NO_MATCH",
+      "reports": 0
+    }
+  },
+  "trigger": "new payee and high amount"
+}

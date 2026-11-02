@@ -1,0 +1,42 @@
+# Transaction categorisation (SPEC 14). Used by the generator and the intelligence categoriser.
+# Resolution order: merchant_code → channel → "Other".
+version: 1
+categories:
+  - name: Groceries
+    merchant_codes: ["5411", "5499", "5422"]
+  - name: Dining
+    merchant_codes: ["5812", "5813", "5814"]
+  - name: Shopping
+    merchant_codes: ["5311", "5651", "5732", "5942", "5999"]
+  - name: Travel
+    merchant_codes: ["4511", "4111", "4121", "7011", "4722"]
+  - name: Fuel
+    merchant_codes: ["5541", "5542"]
+  - name: Utilities
+    merchant_codes: ["4900", "4814", "4899"]
+  - name: Rent
+    merchant_codes: ["6513"]
+  - name: EMI
+    merchant_codes: ["6012"]
+  - name: Insurance
+    merchant_codes: ["6300"]
+  - name: Investments
+    merchant_codes: ["6211"]
+  - name: Entertainment
+    merchant_codes: ["7832", "7841", "7922", "7995"]
+  - name: Health
+    merchant_codes: ["5912", "8011", "8062"]
+  - name: Education
+    merchant_codes: ["8211", "8220", "8299"]
+  - name: Transfers
+    channels: ["TRANSFER"]
+  - name: Salary
+    channels: ["SALARY", "PENSION"]
+  - name: Interest
+    channels: ["INTEREST"]
+  - name: Refunds
+    channels: ["REFUND"]
+  - name: Cash
+    channels: ["ATM"]
+  - name: Other
+    fallback: true

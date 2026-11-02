@@ -1,0 +1,79 @@
+[project]
+name = "pbip"
+version = "0.1.0"
+description = "Personal Banking Intelligence Platform (Aurora Bank) — workspace root"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["libs/*", "data/generator"]
+
+[tool.uv.sources]
+pbip-common = { workspace = true }
+pbip-features = { workspace = true }
+pbip-generator = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pbip-common",
+    "pbip-features",
+    "pbip-generator",
+    "ruff>=0.7",
+    "mypy>=1.13",
+    "import-linter>=2.1",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "hypothesis>=6.115",
+    "fakeredis>=2.26",
+    "time-machine>=2.16",
+    "respx>=0.21",
+    "bandit>=1.7",
+    "pip-audit>=2.7",
+    "pre-commit>=4.0",
+    "types-PyYAML",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["data/out", "**/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "S", "A", "C4", "DTZ", "T20", "RET", "SIM", "PTH", "RUF", "ASYNC"]
+ignore = ["S101", "RUF001", "RUF002", "RUF003", "N818"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S", "DTZ", "PLR2004"]
+"tests/**" = ["S", "DTZ"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+warn_unused_ignores = true
+exclude = ["data/out/", "migrations/versions/"]
+mypy_path = "libs/pbip_common/src:libs/pbip_features/src:data/generator/src"
+
+[[tool.mypy.overrides]]
+module = ["fakeredis.*", "polars.*", "pyarrow.*", "lightgbm.*", "shap.*", "mlflow.*", "sklearn.*", "rapidfuzz.*", "testcontainers.*", "asyncpg.*", "pgvector.*", "sentence_transformers.*", "apscheduler.*", "authlib.*", "pybreaker.*", "schemathesis.*", "pandera.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "ac(id): acceptance criterion covered by this test",
+    "integration: needs Docker (testcontainers)",
+    "slow: long-running test",
+]
+addopts = "-ra --strict-markers"
+testpaths = ["libs", "data/generator", "tests/unit"]
+
+[tool.coverage.run]
+branch = true
+source = ["libs", "data/generator/src"]
+omit = ["**/tests/**"]

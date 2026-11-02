@@ -10,3 +10,12 @@ __pycache__/
 .venv/
 node_modules/
 .claude/
+data/out*/
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+.hypothesis/
+.coverage
+coverage.xml
+htmlcov/
+dist/
