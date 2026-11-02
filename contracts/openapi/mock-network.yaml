@@ -1,0 +1,122 @@
+openapi: 3.1.0
+info:
+  title: Mock interbank network (simulated external banks)
+  version: 0.1.0
+  description: |
+    Mounted inside payments_core at /mock-network/v1 but called over HTTP like a real
+    external system. Settlement results arrive asynchronously via an HMAC-signed callback.
+servers:
+  - url: http://localhost:8001
+security:
+  - bearer: []
+tags:
+  - {name: network}
+paths:
+  /mock-network/v1/name-lookup:
+    post:
+      tags: [network]
+      operationId: networkNameLookup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [bank_code, account_number]
+              properties:
+                bank_code: {type: string, pattern: "^[A-Z]{4}0[A-Z0-9]{6}$"}
+                account_number: {type: string, pattern: "^[0-9]{9,18}$"}
+      responses:
+        "200":
+          description: Account holder name (null if unknown)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [found]
+                properties:
+                  found: {type: boolean}
+                  holder_name: {type: [string, "null"]}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /mock-network/v1/payments:
+    post:
+      tags: [network]
+      operationId: networkSubmitPayment
+      parameters: [{$ref: "./common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [originator_ref, amount, bank_code, account_number, callback_url]
+              properties:
+                originator_ref: {type: string}
+                amount: {$ref: "./common.yaml#/components/schemas/Money"}
+                bank_code: {type: string}
+                account_number: {type: string}
+                callback_url: {type: string, format: uri}
+      responses:
+        "202":
+          description: Accepted for settlement
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/NetworkPayment"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /mock-network/v1/payments/{ref}:
+    get:
+      tags: [network]
+      operationId: networkGetPayment
+      parameters:
+        - {name: ref, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: Payment status
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/NetworkPayment"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /mock-network/v1/admin/behaviour:
+    post:
+      tags: [network]
+      operationId: networkSetBehaviour
+      summary: Configure latency, rejection and timeout rates, and forced outcomes (dev/test only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                settle_delay_min_s: {type: number, minimum: 0}
+                settle_delay_max_s: {type: number, minimum: 0}
+                reject_rate: {type: number, minimum: 0, maximum: 1}
+                timeout_rate: {type: number, minimum: 0, maximum: 1}
+                forced:
+                  type: object
+                  description: account_number → SETTLED | REJECTED | TIMEOUT
+                  additionalProperties: {type: string, enum: [SETTLED, REJECTED, TIMEOUT]}
+      responses:
+        "200":
+          description: Current behaviour
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+components:
+  schemas:
+    NetworkPayment:
+      type: object
+      required: [network_ref, originator_ref, status]
+      properties:
+        network_ref: {type: string}
+        originator_ref: {type: string}
+        status: {type: string, enum: [RECEIVED, SETTLED, REJECTED]}
+        reject_reason: {type: [string, "null"]}
+        received_at: {type: string, format: date-time}
+        settled_at: {type: [string, "null"], format: date-time}
+  securitySchemes:
+    bearer: {type: http, scheme: bearer, bearerFormat: JWT}

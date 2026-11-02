@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.aurora.example/events/envelope.json",
+  "title": "EventEnvelope",
+  "description": "Wrapper for every event on Redis Streams (SPEC 7.5). Stored in the stream field `envelope` as JSON.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_id", "event_type", "schema_version", "occurred_at", "producer", "subject", "payload"],
+  "properties": {
+    "event_id": {"type": "string", "format": "uuid", "description": "UUIDv7; consumers de-duplicate on (event_id, consumer)"},
+    "event_type": {"type": "string"},
+    "schema_version": {"type": "integer", "minimum": 1},
+    "occurred_at": {"type": "string", "format": "date-time", "description": "UTC"},
+    "producer": {"type": "string"},
+    "trace_id": {"type": ["string", "null"]},
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "customer_id": {"type": ["string", "null"]},
+        "subject_id": {"type": ["string", "null"], "description": "Pseudonymous HMAC id (analytics)"}
+      }
+    },
+    "payload": {"type": "object"}
+  }
+}

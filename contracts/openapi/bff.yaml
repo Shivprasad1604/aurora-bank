@@ -1,0 +1,68 @@
+openapi: 3.1.0
+info:
+  title: Aurora BFF (browser-facing)
+  version: 0.1.0
+  description: |
+    The only API the browser calls. Session cookie `__Host-aurora_sid`; `X-CSRF-Token` on every
+    mutation. `/api/*` routes are an allow-listed, role-checked proxy to the internal services
+    with the same request/response bodies as their `/v1` counterparts (see the service
+    contracts). This file defines BFF-owned endpoints; the proxy allow-list is in
+    `services/bff/src/bff/routes.py`.
+servers:
+  - url: http://localhost:8080
+security:
+  - session: []
+tags:
+  - {name: auth}
+paths:
+  /auth/login:
+    get:
+      tags: [auth]
+      operationId: login
+      security: []
+      parameters:
+        - {name: return_to, in: query, schema: {type: string, pattern: "^/(app|ops)(/.*)?$"}}
+      responses:
+        "302": {description: Redirect to Keycloak (Authorization Code + PKCE)}
+  /auth/callback:
+    get:
+      tags: [auth]
+      operationId: callback
+      security: []
+      parameters:
+        - {name: code, in: query, required: true, schema: {type: string}}
+        - {name: state, in: query, required: true, schema: {type: string}}
+      responses:
+        "302": {description: Session established; redirect into the app}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      parameters:
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      responses:
+        "204": {description: Logged out; refresh token revoked}
+  /auth/me:
+    get:
+      tags: [auth]
+      operationId: me
+      responses:
+        "200":
+          description: Current user, roles and CSRF token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [username, roles, csrf_token]
+                properties:
+                  username: {type: string}
+                  display_name: {type: string}
+                  roles: {type: array, items: {type: string}}
+                  csrf_token: {type: string}
+                  customer_id: {type: [string, "null"]}
+                  consents: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: __Host-aurora_sid}

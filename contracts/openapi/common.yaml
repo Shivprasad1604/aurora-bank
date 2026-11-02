@@ -1,0 +1,87 @@
+openapi: 3.1.0
+info:
+  title: PBIP shared components
+  version: 0.1.0
+  description: Shared schemas referenced by every PBIP API contract.
+paths: {}
+components:
+  schemas:
+    Money:
+      type: object
+      description: Integer minor units (paise) plus ISO 4217 currency. Floats are rejected with 422.
+      additionalProperties: false
+      required: [amount_minor, currency]
+      properties:
+        amount_minor:
+          type: integer
+          minimum: 0
+          maximum: 1000000000000000
+          examples: [1000000]
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+          default: INR
+    Problem:
+      type: object
+      description: RFC 9457 problem details with a stable machine-readable code.
+      required: [type, title, status, code]
+      properties:
+        type: {type: string, format: uri}
+        title: {type: string}
+        status: {type: integer}
+        code:
+          type: string
+          examples: [NOT_FOUND, VALIDATION_FAILED, INSUFFICIENT_FUNDS, IDEMPOTENCY_MISMATCH]
+        detail: {type: string}
+        instance: {type: string}
+        trace_id: {type: [string, "null"]}
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              loc: {type: array, items: {type: string}}
+              msg: {type: string}
+              type: {type: string}
+    RiskBand:
+      type: string
+      enum: [ALLOW, STEP_UP, HOLD, BLOCK]
+    Reason:
+      type: object
+      required: [code, text]
+      properties:
+        code: {type: string, examples: [R001, NEW_DEVICE]}
+        text: {type: string}
+        contribution: {type: number}
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client-generated unique key (UUID recommended); repeated requests return the original response.
+      schema: {type: string, minLength: 8, maxLength: 128}
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema: {type: string}
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+  responses:
+    Problem:
+      description: Error
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-aurora_sid

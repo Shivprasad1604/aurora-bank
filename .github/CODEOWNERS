@@ -1,0 +1,12 @@
+# Ledger, fraud and security paths require two reviews (branch protection: "Require review from Code Owners", 2 approvals).
+*                                               @aurora-pbip/engineers
+/services/payments_core/**/ledger/              @aurora-pbip/payments-leads @aurora-pbip/security
+/services/payments_core/**/transfers/           @aurora-pbip/payments-leads @aurora-pbip/security
+/services/risk_engine/                          @aurora-pbip/fraud-leads @aurora-pbip/security
+/ml/fraud/                                      @aurora-pbip/fraud-leads
+/libs/pbip_common/src/pbip_common/money.py      @aurora-pbip/payments-leads @aurora-pbip/security
+/libs/pbip_common/src/pbip_common/auth.py       @aurora-pbip/security
+/libs/pbip_common/src/pbip_common/crypto.py     @aurora-pbip/security
+/services/bff/                                  @aurora-pbip/security
+/infra/keycloak/                                @aurora-pbip/security
+/docs/security/                                 @aurora-pbip/security

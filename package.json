@@ -1,0 +1,14 @@
+{
+  "name": "pbip",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "lint:contracts": "spectral lint contracts/openapi/*.yaml --ruleset contracts/.spectral.yaml --fail-severity=error"
+  },
+  "devDependencies": {
+    "@stoplight/spectral-cli": "^6.13.1"
+  }
+}

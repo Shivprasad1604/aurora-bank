@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.aurora.example/events/payments.json",
+  "title": "payments_core event payloads",
+  "$defs": {
+    "money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount_minor", "currency"],
+      "properties": {"amount_minor": {"type": "integer"}, "currency": {"type": "string", "pattern": "^[A-Z]{3}$"}}
+    },
+    "TransactionPosted": {
+      "description": "stream payments.ledger — one per customer ledger entry",
+      "type": "object",
+      "required": ["txn_id", "journal_id", "account_id", "customer_id", "direction", "amount", "balance_after", "channel", "posted_at"],
+      "properties": {
+        "txn_id": {"type": "string", "format": "uuid"},
+        "journal_id": {"type": "string", "format": "uuid"},
+        "account_id": {"type": "string", "format": "uuid"},
+        "customer_id": {"type": "string", "format": "uuid"},
+        "direction": {"enum": ["DR", "CR"]},
+        "amount": {"$ref": "#/$defs/money"},
+        "balance_after": {"$ref": "#/$defs/money"},
+        "available_after": {"$ref": "#/$defs/money"},
+        "channel": {"type": "string"},
+        "merchant": {"type": ["string", "null"]},
+        "merchant_code": {"type": ["string", "null"]},
+        "transfer_id": {"type": ["string", "null"]},
+        "posted_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "TransferInitiated": {
+      "description": "stream payments.transfers",
+      "type": "object",
+      "required": ["transfer_id", "customer_id", "type", "amount"],
+      "properties": {
+        "transfer_id": {"type": "string"},
+        "customer_id": {"type": "string"},
+        "type": {"enum": ["OWN", "INTERNAL", "EXTERNAL"]},
+        "amount": {"$ref": "#/$defs/money"},
+        "payee_id": {"type": ["string", "null"]},
+        "device_id": {"type": ["string", "null"]}
+      }
+    },
+    "TransferStatusChanged": {
+      "description": "stream payments.transfers",
+      "type": "object",
+      "required": ["transfer_id", "customer_id", "from_status", "to_status", "occurred_at"],
+      "properties": {
+        "transfer_id": {"type": "string"},
+        "customer_id": {"type": "string"},
+        "type": {"enum": ["OWN", "INTERNAL", "EXTERNAL"]},
+        "from_status": {"type": ["string", "null"]},
+        "to_status": {"type": "string"},
+        "reason": {"type": ["string", "null"]},
+        "amount": {"$ref": "#/$defs/money"},
+        "payee_id": {"type": ["string", "null"]},
+        "occurred_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "PayeeAdded": {
+      "description": "stream payments.payees",
+      "type": "object",
+      "required": ["payee_id", "customer_id", "account_number_hmac", "bank_code", "name_check_result", "created_at"],
+      "properties": {
+        "payee_id": {"type": "string"},
+        "customer_id": {"type": "string"},
+        "account_number_hmac": {"type": "string"},
+        "bank_code": {"type": "string"},
+        "is_internal": {"type": "boolean"},
+        "name_check_result": {"enum": ["MATCH", "CLOSE_MATCH", "NO_MATCH", "NOT_FOUND"]},
+        "device_id": {"type": ["string", "null"]},
+        "created_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "PayeeDeleted": {
+      "type": "object",
+      "required": ["payee_id", "customer_id"],
+      "properties": {"payee_id": {"type": "string"}, "customer_id": {"type": "string"}}
+    },
+    "PayeeActivated": {
+      "type": "object",
+      "required": ["payee_id", "customer_id"],
+      "properties": {"payee_id": {"type": "string"}, "customer_id": {"type": "string"}}
+    }
+  }
+}

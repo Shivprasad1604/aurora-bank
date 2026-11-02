@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.aurora.example/events/identity.json",
+  "title": "identity.logins event payloads (producer: bff)",
+  "$defs": {
+    "login": {
+      "type": "object",
+      "required": ["username", "occurred_at"],
+      "properties": {
+        "keycloak_sub": {"type": ["string", "null"]},
+        "username": {"type": "string"},
+        "device_id": {"type": ["string", "null"]},
+        "city": {"type": ["string", "null"]},
+        "ip_truncated": {"type": ["string", "null"], "description": "/24-truncated IPv4"},
+        "occurred_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "LoginSucceeded": {"$ref": "#/$defs/login"},
+    "LoginFailed": {"$ref": "#/$defs/login"},
+    "DeviceSeen": {"$ref": "#/$defs/login"},
+    "PasswordChanged": {"$ref": "#/$defs/login"}
+  }
+}

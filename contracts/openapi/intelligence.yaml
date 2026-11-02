@@ -1,0 +1,191 @@
+openapi: 3.1.0
+info:
+  title: Aurora intelligence
+  version: 0.1.0
+  description: |
+    Consent, clickstream collection, behaviour profiles and segments, products, loans,
+    risk profiles, recommendations, analytics and the AI assistant. Draft — expanded in
+    Phases 6 and 7.
+servers:
+  - url: http://localhost:8003
+security:
+  - bearer: []
+tags:
+  - {name: consent}
+  - {name: collect}
+  - {name: products}
+  - {name: loans}
+  - {name: recommendations}
+  - {name: assistant}
+  - {name: analytics}
+paths:
+  /v1/consents:
+    get:
+      tags: [consent]
+      operationId: getConsents
+      responses:
+        "200":
+          description: Current consents and history
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Consents"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+    put:
+      tags: [consent]
+      operationId: putConsents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [purposes, notice_version]
+              properties:
+                purposes:
+                  type: array
+                  maxItems: 3
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [purpose, granted]
+                    properties:
+                      purpose: {type: string, enum: [ANALYTICS, PERSONALISATION, ASSISTANT_HISTORY]}
+                      granted: {type: boolean}
+                notice_version: {type: string}
+      responses:
+        "200":
+          description: Updated consents
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Consents"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/collect:
+    post:
+      tags: [collect]
+      operationId: collectEvents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [events]
+              properties:
+                events:
+                  type: array
+                  maxItems: 50
+                  items: {$ref: "#/components/schemas/ClickEvent"}
+      responses:
+        "202":
+          description: Accepted (stored only with ANALYTICS consent)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accepted: {type: integer}
+                  dropped: {type: integer}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/products:
+    get:
+      tags: [products]
+      operationId: listProducts
+      parameters:
+        - {name: family, in: query, schema: {type: string, enum: [LOAN, INVESTMENT, SAVINGS, INSURANCE]}}
+      responses:
+        "200":
+          description: Products
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/loans/emi:
+    post:
+      tags: [loans]
+      operationId: calculateEmi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [principal, annual_rate_bps, tenure_months]
+              properties:
+                principal: {$ref: "./common.yaml#/components/schemas/Money"}
+                annual_rate_bps: {type: integer, minimum: 1, maximum: 5000}
+                tenure_months: {type: integer, minimum: 1, maximum: 360}
+      responses:
+        "200":
+          description: EMI and amortisation
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/recommendations:
+    get:
+      tags: [recommendations]
+      operationId: getRecommendations
+      responses:
+        "200":
+          description: Top recommendations with reasons
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/assistant/conversations/{conversation_id}/messages:
+    post:
+      tags: [assistant]
+      operationId: postAssistantMessage
+      parameters:
+        - {name: conversation_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [content]
+              properties:
+                content: {type: string, minLength: 1, maxLength: 2000}
+      responses:
+        "200":
+          description: SSE stream (text_delta, tool_status, done)
+          content:
+            text/event-stream:
+              schema: {type: string}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+components:
+  schemas:
+    Consents:
+      type: object
+      required: [purposes]
+      properties:
+        purposes:
+          type: object
+          additionalProperties: {type: boolean}
+        notice_version: {type: string}
+        history: {type: array, items: {type: object}}
+    ClickEvent:
+      type: object
+      additionalProperties: false
+      required: [event_id, event_name, session_id, occurred_at]
+      properties:
+        event_id: {type: string, format: uuid}
+        event_name:
+          type: string
+          enum: [page_view, click, session_start, session_end, product_view, product_dwell,
+                 reco_impression, reco_click, reco_dismiss, assistant_open, assistant_message]
+        session_id: {type: string, maxLength: 64}
+        page: {type: string, maxLength: 128}
+        element_id: {type: string, maxLength: 64}
+        product_id: {type: string, maxLength: 64}
+        recommendation_id: {type: string, maxLength: 64}
+        properties: {type: object}
+        device_type: {type: string, enum: [mobile, desktop, tablet]}
+        occurred_at: {type: string, format: date-time}
+  securitySchemes:
+    bearer: {type: http, scheme: bearer, bearerFormat: JWT}

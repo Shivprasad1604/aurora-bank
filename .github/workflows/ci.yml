@@ -1,0 +1,64 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+      - run: uv python install 3.12
+      - run: uv sync --frozen
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Lint (ruff, import-linter, spectral)
+        run: make lint
+      - name: Typecheck (mypy --strict)
+        run: make typecheck
+      - name: Tests with coverage
+        run: uv run pytest --cov --cov-report=xml --junitxml=reports/junit.xml
+      - name: ML / generator smoke
+        run: uv run pbip-gen --small --out data/out-small
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-reports
+          path: |
+            coverage.xml
+            reports/
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync --frozen
+      - name: bandit
+        run: uv run bandit -q -ll -r libs/pbip_common/src libs/pbip_features/src data/generator/src
+      - name: pip-audit
+        run: uv export --frozen --no-hashes --format requirements-txt > /tmp/req.txt && uv run pip-audit -r /tmp/req.txt --strict
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: semgrep
+        run: pipx run semgrep scan --config p/python --config p/secrets --error

@@ -1,0 +1,569 @@
+openapi: 3.1.0
+info:
+  title: Aurora payments_core
+  version: 0.1.0
+  description: |
+    Accounts, ledger, payees, transfers, OTP challenges, notifications, alerts and cases,
+    audit and reconciliation. Called by the BFF (user token) and workers (service token).
+    All money is integer minor units + currency.
+servers:
+  - url: http://localhost:8001
+security:
+  - bearer: []
+tags:
+  - {name: accounts}
+  - {name: payees}
+  - {name: transfers}
+  - {name: notifications}
+  - {name: alerts}
+  - {name: ops}
+  - {name: audit}
+  - {name: internal}
+paths:
+  /v1/accounts:
+    get:
+      tags: [accounts]
+      operationId: listAccounts
+      summary: Accounts and balances of the calling customer
+      responses:
+        "200":
+          description: Accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/Account"}}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/accounts/{account_id}/transactions:
+    get:
+      tags: [accounts]
+      operationId: listTransactions
+      summary: Transaction history with filters (cursor paginated, newest first)
+      parameters:
+        - {$ref: "#/components/parameters/AccountId"}
+        - {name: from, in: query, schema: {type: string, format: date}}
+        - {name: to, in: query, schema: {type: string, format: date}}
+        - {name: q, in: query, schema: {type: string, maxLength: 64}}
+        - {name: category, in: query, schema: {type: string, maxLength: 32}}
+        - {name: direction, in: query, schema: {type: string, enum: [DR, CR]}}
+        - {name: min_amount_minor, in: query, schema: {type: integer, minimum: 0}}
+        - {name: max_amount_minor, in: query, schema: {type: integer, minimum: 0}}
+        - {$ref: "./common.yaml#/components/parameters/Cursor"}
+        - {$ref: "./common.yaml#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: Page of transactions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/Transaction"}}
+                  next_cursor: {type: [string, "null"]}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/accounts/{account_id}/transactions/export.csv:
+    get:
+      tags: [accounts]
+      operationId: exportTransactionsCsv
+      parameters:
+        - {$ref: "#/components/parameters/AccountId"}
+        - {name: from, in: query, schema: {type: string, format: date}}
+        - {name: to, in: query, schema: {type: string, format: date}}
+      responses:
+        "200":
+          description: CSV export
+          content:
+            text/csv:
+              schema: {type: string}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/payees:
+    get:
+      tags: [payees]
+      operationId: listPayees
+      responses:
+        "200":
+          description: Payees (not deleted)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/Payee"}}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+    post:
+      tags: [payees]
+      operationId: startPayeeAdd
+      summary: Start adding a payee — runs name check, returns a pending payee and sends an OTP
+      parameters: [{$ref: "./common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PayeeCreate"}
+      responses:
+        "201":
+          description: Pending payee awaiting OTP confirmation
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PendingPayee"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/payees/name-check:
+    post:
+      tags: [payees]
+      operationId: nameCheck
+      summary: Beneficiary name look-up (20 per customer per hour)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NameCheckRequest"}
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/NameCheckResult"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/payees/{payee_id}/confirm:
+    post:
+      tags: [payees]
+      operationId: confirmPayee
+      summary: Confirm a pending payee with the OTP; payee becomes COOLING for 24 h
+      parameters:
+        - {$ref: "#/components/parameters/PayeeId"}
+        - {$ref: "./common.yaml#/components/parameters/IdempotencyKey"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [otp]
+              properties:
+                otp: {type: string, pattern: "^[0-9]{6}$"}
+      responses:
+        "200":
+          description: Payee saved
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Payee"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/payees/{payee_id}:
+    delete:
+      tags: [payees]
+      operationId: deletePayee
+      parameters: [{$ref: "#/components/parameters/PayeeId"}]
+      responses:
+        "204": {description: Deleted (soft)}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/transfers:
+    get:
+      tags: [transfers]
+      operationId: listTransfers
+      parameters:
+        - {$ref: "./common.yaml#/components/parameters/Cursor"}
+        - {$ref: "./common.yaml#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: Transfers, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/Transfer"}}
+                  next_cursor: {type: [string, "null"]}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+    post:
+      tags: [transfers]
+      operationId: createTransfer
+      parameters: [{$ref: "./common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/TransferCreate"}
+      responses:
+        "201":
+          description: Transfer created (risk scored); see `next_action`
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Transfer"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/transfers/{transfer_id}:
+    get:
+      tags: [transfers]
+      operationId: getTransfer
+      parameters: [{$ref: "#/components/parameters/TransferId"}]
+      responses:
+        "200":
+          description: Transfer with status timeline
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Transfer"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/transfers/{transfer_id}/questionnaire:
+    post:
+      tags: [transfers]
+      operationId: submitQuestionnaire
+      parameters: [{$ref: "#/components/parameters/TransferId"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Questionnaire"}
+      responses:
+        "200":
+          description: Updated transfer (OTP sent)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Transfer"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/transfers/{transfer_id}/otp/resend:
+    post:
+      tags: [transfers]
+      operationId: resendTransferOtp
+      parameters: [{$ref: "#/components/parameters/TransferId"}]
+      responses:
+        "202": {description: OTP re-sent}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/transfers/{transfer_id}/confirm:
+    post:
+      tags: [transfers]
+      operationId: confirmTransfer
+      parameters:
+        - {$ref: "#/components/parameters/TransferId"}
+        - {$ref: "./common.yaml#/components/parameters/IdempotencyKey"}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                otp: {type: string, pattern: "^[0-9]{6}$"}
+      responses:
+        "200":
+          description: Transfer after confirmation
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Transfer"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/transfers/{transfer_id}/cancel:
+    post:
+      tags: [transfers]
+      operationId: cancelTransfer
+      parameters: [{$ref: "#/components/parameters/TransferId"}]
+      responses:
+        "200":
+          description: Cancelled transfer
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Transfer"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/transfers/{transfer_id}/events:
+    get:
+      tags: [transfers]
+      operationId: streamTransferEvents
+      summary: Server-sent events with status changes
+      parameters: [{$ref: "#/components/parameters/TransferId"}]
+      responses:
+        "200":
+          description: SSE stream
+          content:
+            text/event-stream:
+              schema: {type: string}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/notifications:
+    get:
+      tags: [notifications]
+      operationId: listNotifications
+      responses:
+        "200":
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/Notification"}}
+                  unread: {type: integer}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/notifications/{notification_id}/read:
+    post:
+      tags: [notifications]
+      operationId: markNotificationRead
+      parameters:
+        - {name: notification_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204": {description: Marked read}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/internal/customers/{customer_id}/financial-summary:
+    get:
+      tags: [internal]
+      operationId: getFinancialSummary
+      parameters:
+        - {name: customer_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Balances and recent activity for intelligence (service token only)
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/internal/network/callbacks:
+    post:
+      tags: [internal]
+      operationId: networkCallback
+      summary: HMAC-signed settlement callback from the mock network
+      security: []
+      parameters:
+        - {name: X-Signature, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [network_ref, originator_ref, status]
+              properties:
+                network_ref: {type: string}
+                originator_ref: {type: string}
+                status: {type: string, enum: [SETTLED, REJECTED]}
+                reject_reason: {type: [string, "null"]}
+      responses:
+        "204": {description: Accepted}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/internal/reconciliation/run:
+    post:
+      tags: [internal]
+      operationId: runReconciliation
+      responses:
+        "200":
+          description: Reconciliation result
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReconciliationRun"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/ops/audit:
+    get:
+      tags: [audit]
+      operationId: searchAudit
+      parameters:
+        - {name: entity_type, in: query, schema: {type: string}}
+        - {name: entity_id, in: query, schema: {type: string}}
+        - {name: actor_id, in: query, schema: {type: string}}
+        - {$ref: "./common.yaml#/components/parameters/Cursor"}
+        - {$ref: "./common.yaml#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: Audit events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/AuditEvent"}}
+                  next_cursor: {type: [string, "null"]}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/ops/audit/verify:
+    post:
+      tags: [audit]
+      operationId: verifyAuditChain
+      responses:
+        "200":
+          description: Chain verification result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [valid, checked]
+                properties:
+                  valid: {type: boolean}
+                  checked: {type: integer}
+                  first_broken_seq: {type: [integer, "null"]}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+components:
+  parameters:
+    AccountId: {name: account_id, in: path, required: true, schema: {type: string, format: uuid}}
+    PayeeId: {name: payee_id, in: path, required: true, schema: {type: string, format: uuid}}
+    TransferId: {name: transfer_id, in: path, required: true, schema: {type: string, format: uuid}}
+  schemas:
+    Account:
+      type: object
+      required: [id, type, last4, currency, status, ledger_balance, available_balance]
+      properties:
+        id: {type: string, format: uuid}
+        type: {type: string, enum: [SAVINGS, CURRENT, SALARY]}
+        nickname: {type: [string, "null"]}
+        last4: {type: string}
+        currency: {type: string}
+        status: {type: string}
+        ledger_balance: {$ref: "./common.yaml#/components/schemas/Money"}
+        available_balance: {$ref: "./common.yaml#/components/schemas/Money"}
+    Transaction:
+      type: object
+      required: [id, account_id, direction, amount, category, description, posted_at]
+      properties:
+        id: {type: string, format: uuid}
+        account_id: {type: string, format: uuid}
+        direction: {type: string, enum: [DR, CR]}
+        amount: {$ref: "./common.yaml#/components/schemas/Money"}
+        balance_after: {$ref: "./common.yaml#/components/schemas/Money"}
+        category: {type: string}
+        description: {type: string}
+        merchant_code: {type: [string, "null"]}
+        channel: {type: string}
+        transfer_id: {type: [string, "null"], format: uuid}
+        posted_at: {type: string, format: date-time}
+    NameCheckRequest:
+      type: object
+      additionalProperties: false
+      required: [display_name, account_number, bank_code]
+      properties:
+        display_name: {type: string, minLength: 2, maxLength: 70}
+        account_number: {type: string, pattern: "^[0-9]{9,18}$"}
+        bank_code: {type: string, pattern: "^[A-Z]{4}0[A-Z0-9]{6}$"}
+    NameCheckResult:
+      type: object
+      required: [result, score]
+      properties:
+        result: {type: string, enum: [MATCH, CLOSE_MATCH, NO_MATCH, NOT_FOUND]}
+        score: {type: integer}
+        matched_name_masked: {type: [string, "null"]}
+        warning: {type: [string, "null"]}
+    PayeeCreate:
+      type: object
+      additionalProperties: false
+      required: [display_name, account_number, bank_code]
+      properties:
+        display_name: {type: string, minLength: 2, maxLength: 70}
+        account_number: {type: string, pattern: "^[0-9]{9,18}$"}
+        bank_code: {type: string, pattern: "^[A-Z]{4}0[A-Z0-9]{6}$"}
+        no_match_acknowledged: {type: boolean, default: false}
+        close_match_confirmed: {type: boolean, default: false}
+    PendingPayee:
+      type: object
+      required: [payee_id, name_check, challenge_expires_at]
+      properties:
+        payee_id: {type: string, format: uuid}
+        name_check: {$ref: "#/components/schemas/NameCheckResult"}
+        challenge_expires_at: {type: string, format: date-time}
+    Payee:
+      type: object
+      required: [id, display_name, last4, bank_code, is_internal, status, name_check_result]
+      properties:
+        id: {type: string, format: uuid}
+        display_name: {type: string}
+        last4: {type: string}
+        bank_code: {type: string}
+        is_internal: {type: boolean}
+        status: {type: string, enum: [PENDING, COOLING, ACTIVE, DELETED]}
+        cooling_until: {type: [string, "null"], format: date-time}
+        name_check_result: {type: string}
+        matched_name_masked: {type: [string, "null"]}
+        no_match_acknowledged: {type: boolean}
+        created_at: {type: string, format: date-time}
+    TransferCreate:
+      type: object
+      additionalProperties: false
+      required: [source_account_id, amount]
+      properties:
+        source_account_id: {type: string, format: uuid}
+        payee_id: {type: [string, "null"], format: uuid}
+        destination_account_id:
+          type: [string, "null"]
+          format: uuid
+          description: Own-account transfers only
+        amount: {$ref: "./common.yaml#/components/schemas/Money"}
+        reference: {type: string, maxLength: 35, default: ""}
+    Questionnaire:
+      type: object
+      additionalProperties: false
+      required: [asked_to_move_money, contacted_unexpectedly, promised_returns]
+      properties:
+        asked_to_move_money: {type: boolean}
+        contacted_unexpectedly: {type: boolean}
+        promised_returns: {type: boolean}
+    TransferEvent:
+      type: object
+      required: [to_status, occurred_at]
+      properties:
+        from_status: {type: [string, "null"]}
+        to_status: {type: string}
+        reason: {type: [string, "null"]}
+        occurred_at: {type: string, format: date-time}
+    Transfer:
+      type: object
+      required: [id, type, status, amount, fee, tax, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        type: {type: string, enum: [OWN, INTERNAL, EXTERNAL]}
+        status:
+          type: string
+          enum: [INITIATED, RISK_SCORED, AWAITING_AUTH, AUTHORISED, HELD, FUNDS_RESERVED,
+                 SENT_TO_NETWORK, POSTED, COMPLETED, CANCELLED, BLOCKED, REVERSED]
+        next_action:
+          type: [string, "null"]
+          enum: [QUESTIONNAIRE, OTP, CONFIRM, NONE, null]
+        source_account_id: {type: string, format: uuid}
+        payee_id: {type: [string, "null"], format: uuid}
+        destination_account_id: {type: [string, "null"], format: uuid}
+        amount: {$ref: "./common.yaml#/components/schemas/Money"}
+        fee: {$ref: "./common.yaml#/components/schemas/Money"}
+        tax: {$ref: "./common.yaml#/components/schemas/Money"}
+        reference: {type: string}
+        risk_band: {oneOf: [{$ref: "./common.yaml#/components/schemas/RiskBand"}, {type: "null"}]}
+        risk_messages: {type: array, items: {type: string}}
+        failure_code: {type: [string, "null"]}
+        challenge_expires_at: {type: [string, "null"], format: date-time}
+        created_at: {type: string, format: date-time}
+        completed_at: {type: [string, "null"], format: date-time}
+        events: {type: array, items: {$ref: "#/components/schemas/TransferEvent"}}
+    Notification:
+      type: object
+      required: [id, type, title, body, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        type: {type: string}
+        title: {type: string}
+        body: {type: string}
+        read_at: {type: [string, "null"], format: date-time}
+        related_entity: {type: [string, "null"]}
+        created_at: {type: string, format: date-time}
+    ReconciliationRun:
+      type: object
+      required: [id, run_at, journals_checked, breaks_found]
+      properties:
+        id: {type: string, format: uuid}
+        run_at: {type: string, format: date-time}
+        journals_checked: {type: integer}
+        breaks_found: {type: integer}
+        details: {type: object}
+    AuditEvent:
+      type: object
+      required: [seq, id, occurred_at, actor_type, action, entity_type]
+      properties:
+        seq: {type: integer}
+        id: {type: string, format: uuid}
+        occurred_at: {type: string, format: date-time}
+        actor_type: {type: string}
+        actor_id: {type: [string, "null"]}
+        action: {type: string}
+        entity_type: {type: string}
+        entity_id: {type: [string, "null"]}
+        before: {type: [object, "null"]}
+        after: {type: [object, "null"]}
+        reason: {type: [string, "null"]}
+        hash: {type: string}
+  securitySchemes:
+    bearer: {type: http, scheme: bearer, bearerFormat: JWT}

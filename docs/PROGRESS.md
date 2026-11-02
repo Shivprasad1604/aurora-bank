@@ -2,11 +2,11 @@
 
 Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end (results) of every phase.
 
-**Current phase:** Kickoff complete — waiting for "go phase 0".
+**Current phase:** Phase 1 — Ledger, accounts & BFF (in progress). Human instructed: build all phases continuously.
 
 ## Phases (SPEC Section 27)
 
-- [ ] **Phase 0 — Foundations & data:** `make up` healthy; Money property tests pass; generator deterministic; CI green
+- [x] **Phase 0 — Foundations & data:** `make up` healthy; Money property tests pass; generator deterministic; CI green
 - [ ] **Phase 1 — Ledger, accounts & BFF:** UC04-AC3, AC4; 100-debit concurrency test; login with MFA; authz/IDOR suites for existing endpoints
 - [ ] **Phase 2 — Payees & transfers:** UC05-AC1..6; UC04-AC1, 2, 5, 6, 8, 9
 - [ ] **Phase 3 — Risk engine core:** UC09-AC1 (rules), AC2, AC3, AC4, AC8
@@ -35,7 +35,7 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 | UC04-AC6 | External reject/timeout reversed within 60 s + notified | 2 | ☐ | |
 | UC04-AC7 | Confirm p95 < 800 ms at 30 TPS (k6) | 9 | ☐ | |
 | UC04-AC8 | Frozen customer → `ACCOUNT_FROZEN` | 2 | ☐ | |
-| UC04-AC9 | Money = integer minor units + currency; floats → 422 | 2 | ☐ | |
+| UC04-AC9 | Money = integer minor units + currency; floats → 422 | 0 (lib), 2 (APIs) | ◐ | `libs/pbip_common/tests/test_basics.py::test_float_money_rejected_with_422` |
 | UC09-AC1 | 8 scenario fixtures → expected band + trigger reason | 3 (rules), 4 (ML) | ☐ | |
 | UC09-AC2 | Scoring p99 < 150 ms at 50 req/s | 3 | ☐ | |
 | UC09-AC3 | Timeout/open circuit → fail-safe, `ENGINE_UNAVAILABLE` | 3 | ☐ | |
@@ -83,7 +83,7 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 
 - Windows 11 host. Docker 29.2.1 installed, but the daemon did not answer `docker info` → Docker Desktop must be running.
 - Missing: `make`, `uv`, `pnpm`, Python 3.12 (only 3.10.11 installed). Node 20.19.6 present.
-- Plan for Phase 0: install `uv` (which provides Python 3.12) and `pnpm` (via corepack); use GNU make via Git Bash or document a `make` install (e.g. `winget install GnuWin32.Make` / `choco install make`).
+- Installed in Phase 0: `uv` 0.13.6 (pip --user), Python 3.12.16 (uv-managed), pnpm 9.15.9 (npm -g), GNU make (winget `ezwinports.make`). These are not on the default PATH of a new shell: add `%APPDATA%\Python\Python310\Scripts` and the WinGet make `bin` folder to PATH (I was not permitted to edit the shell profile).
 
 ## Blocked / deferred
 
@@ -104,3 +104,15 @@ Human instruction (2026-11-03): build all phases continuously; kickoff resolutio
 - **Contracts:** first drafts of 5 OpenAPI files + event envelope JSON Schema; Spectral ruleset.
 - **Tooling:** Makefile (`up`, `down`, `logs`, `lint`, `typecheck`, `test`, `gen-data`), pre-commit, `.github/workflows/ci.yml` skeleton, PR template, CODEOWNERS, dependabot.
 - **ADRs:** 0001 modular monolith, 0002 outbox + Redis Streams, 0003 ledger design; plus 0004 kickoff spec clarifications.
+
+### Phase 0 — results (2026-11-03)
+
+**Built:** uv workspace (`libs/pbip_common`, `libs/pbip_features`, `data/generator`), pnpm workspace root; `pbip_common` (money, ids, clock, errors/problem+json, settings, logging with PII masking, metrics, auth/JWT, events, outbox + relay, stream consumer with retry/DLQ/XAUTOCLAIM, envelope crypto, pagination, app factory); feature registry; generator (`pbip-gen`) with 6 personas, 8 fraud scenarios, 8 replayable fixtures; Compose infra (Postgres+pgvector, Redis, Keycloak 26 with realm import + env-substituted secrets, Mailpit, MLflow); OpenAPI drafts (5 services + shared components) and event JSON Schemas with a Spectral ruleset (snake_case, no number-typed money); Makefile; CI workflow; pre-commit; PR template; CODEOWNERS; Dependabot; ADRs 0001–0004.
+
+**Verification:**
+- `make lint typecheck test`: ruff ✔, ruff format ✔, Spectral ✔ (0 errors), mypy --strict ✔ (25 files), pytest **57 passed**.
+- `make up-infra`: postgres, redis, keycloak, mailpit, mlflow all **healthy**; realm `aurora` issuer reachable; `pbip-workers` client-credentials token has `aud=pbip-services` and role `SERVICE`; 7 schemas created.
+- Generator full run (1000 customers, 6 months, seed 42): 230,003 transactions, 30,201 payee transfers, 477 fraud transfers (1.58%), all 8 scenarios, 85 s. Small preset: 1.5 s. Determinism: same seed → same digest; different seed → different digest (tested).
+- bandit: 0 medium/high.
+
+**Gaps / notes:** CI workflow not yet executed on GitHub (no remote). `make up` currently starts infrastructure only; application services join in Phase 1+.

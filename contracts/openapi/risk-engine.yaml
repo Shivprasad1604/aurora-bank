@@ -1,0 +1,307 @@
+openapi: 3.1.0
+info:
+  title: Aurora risk_engine
+  version: 0.1.0
+  description: Real-time fraud scoring, assessments and explanations, rule governance, models and drift.
+servers:
+  - url: http://localhost:8002
+security:
+  - bearer: []
+tags:
+  - {name: scoring}
+  - {name: rules}
+  - {name: models}
+paths:
+  /v1/score:
+    post:
+      tags: [scoring]
+      operationId: score
+      summary: Score a transfer synchronously (callers time out at 150 ms and apply the fail-safe)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ScoreRequest"}
+      responses:
+        "200":
+          description: Assessment
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ScoreResponse"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/assessments/{assessment_id}:
+    get:
+      tags: [scoring]
+      operationId: getAssessment
+      parameters: [{$ref: "#/components/parameters/AssessmentId"}]
+      responses:
+        "200":
+          description: Stored assessment incl. feature snapshot
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Assessment"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/assessments/{assessment_id}/explain:
+    get:
+      tags: [scoring]
+      operationId: explainAssessment
+      parameters: [{$ref: "#/components/parameters/AssessmentId"}]
+      responses:
+        "200":
+          description: Human-readable explanation
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Explanation"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/rules:
+    get:
+      tags: [rules]
+      operationId: listRules
+      responses:
+        "200":
+          description: Rules (all versions)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, active_ruleset_version]
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/Rule"}}
+                  active_ruleset_version: {type: integer}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+    post:
+      tags: [rules]
+      operationId: draftRule
+      parameters: [{$ref: "./common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RuleDraft"}
+      responses:
+        "201":
+          description: Draft rule
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Rule"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/rules/{rule_id}/backtest:
+    post:
+      tags: [rules]
+      operationId: backtestRule
+      parameters: [{$ref: "#/components/parameters/RuleId"}]
+      responses:
+        "200":
+          description: Backtest over the last 30 days of stored feature snapshots
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Backtest"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/rules/{rule_id}/submit:
+    post:
+      tags: [rules]
+      operationId: submitRule
+      parameters: [{$ref: "#/components/parameters/RuleId"}]
+      responses:
+        "200":
+          description: Rule pending supervisor approval
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Rule"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/rules/{rule_id}/approve:
+    post:
+      tags: [rules]
+      operationId: approveRule
+      parameters:
+        - {$ref: "#/components/parameters/RuleId"}
+        - {$ref: "./common.yaml#/components/parameters/IdempotencyKey"}
+      responses:
+        "200":
+          description: Activated; new ruleset version
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Ruleset"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/rules/{rule_id}/reject:
+    post:
+      tags: [rules]
+      operationId: rejectRule
+      parameters: [{$ref: "#/components/parameters/RuleId"}]
+      responses:
+        "200":
+          description: Rejected (back to DRAFT)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Rule"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/rulesets/rollback:
+    post:
+      tags: [rules]
+      operationId: requestRulesetRollback
+      parameters: [{$ref: "./common.yaml#/components/parameters/IdempotencyKey"}]
+      responses:
+        "202":
+          description: Rollback request awaiting approval
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/models:
+    get:
+      tags: [models]
+      operationId: listModels
+      responses:
+        "200":
+          description: Champion/challenger deployments and the comparison report
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/models/{version}/promote:
+    post:
+      tags: [models]
+      operationId: requestModelPromotion
+      parameters:
+        - {name: version, in: path, required: true, schema: {type: string}}
+        - {$ref: "./common.yaml#/components/parameters/IdempotencyKey"}
+      responses:
+        "202":
+          description: Promotion request awaiting approval
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/models/reload:
+    post:
+      tags: [models]
+      operationId: reloadModels
+      responses:
+        "200":
+          description: Reloaded
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/drift/latest:
+    get:
+      tags: [models]
+      operationId: latestDrift
+      responses:
+        "200":
+          description: Latest drift report
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+components:
+  parameters:
+    AssessmentId: {name: assessment_id, in: path, required: true, schema: {type: string, format: uuid}}
+    RuleId: {name: rule_id, in: path, required: true, schema: {type: string, format: uuid}}
+  schemas:
+    ScoreRequest:
+      type: object
+      additionalProperties: false
+      required: [subject_type, subject_id, customer_id, amount, transfer_type]
+      properties:
+        subject_type: {type: string, enum: [TRANSFER, PAYEE_ADD, LOGIN]}
+        subject_id: {type: string, format: uuid}
+        customer_id: {type: string, format: uuid}
+        amount: {$ref: "./common.yaml#/components/schemas/Money"}
+        transfer_type: {type: string, enum: [OWN, INTERNAL, EXTERNAL]}
+        source_account_id: {type: [string, "null"], format: uuid}
+        payee_id: {type: [string, "null"], format: uuid}
+        device_id: {type: [string, "null"]}
+        city: {type: [string, "null"]}
+        ip: {type: [string, "null"]}
+        questionnaire_flag: {type: boolean, default: false}
+        occurred_at: {type: [string, "null"], format: date-time}
+    ScoreResponse:
+      type: object
+      required: [assessment_id, score, band, reasons, model_version, ruleset_version]
+      properties:
+        assessment_id: {type: string, format: uuid}
+        score: {type: integer, minimum: 0, maximum: 1000}
+        band: {$ref: "./common.yaml#/components/schemas/RiskBand"}
+        reasons: {type: array, maxItems: 3, items: {$ref: "./common.yaml#/components/schemas/Reason"}}
+        model_version: {type: [string, "null"]}
+        ruleset_version: {type: integer}
+    Assessment:
+      allOf:
+        - {$ref: "#/components/schemas/ScoreResponse"}
+        - type: object
+          properties:
+            subject_type: {type: string}
+            subject_id: {type: string}
+            customer_id: {type: string}
+            rule_score: {type: integer}
+            ml_score: {type: [integer, "null"]}
+            floor_band: {type: [string, "null"]}
+            features: {type: object}
+            shadow_model_version: {type: [string, "null"]}
+            shadow_score: {type: [integer, "null"]}
+            latency_ms: {type: integer}
+            decision_source: {type: string, enum: [ENGINE, FAILSAFE]}
+            created_at: {type: string, format: date-time}
+    Explanation:
+      type: object
+      required: [assessment_id, summary, reasons]
+      properties:
+        assessment_id: {type: string, format: uuid}
+        summary: {type: string}
+        reasons: {type: array, items: {$ref: "./common.yaml#/components/schemas/Reason"}}
+        fired_rules: {type: array, items: {type: object}}
+        shap: {type: array, items: {type: object}}
+    RuleDraft:
+      type: object
+      additionalProperties: false
+      required: [rule_key, name, condition]
+      properties:
+        rule_key: {type: string, pattern: "^R[0-9]{3}$"}
+        name: {type: string, maxLength: 80}
+        description: {type: string, maxLength: 500}
+        condition: {type: object, description: "Rules DSL (all/any/not; feature op value)"}
+        score_weight: {type: integer, minimum: 0, maximum: 1000}
+        is_hard_floor: {type: boolean, default: false}
+        floor_band: {type: [string, "null"], enum: [STEP_UP, HOLD, BLOCK, null]}
+    Rule:
+      type: object
+      required: [id, rule_key, version, name, condition, status]
+      properties:
+        id: {type: string, format: uuid}
+        rule_key: {type: string}
+        version: {type: integer}
+        name: {type: string}
+        description: {type: string}
+        condition: {type: object}
+        score_weight: {type: integer}
+        is_hard_floor: {type: boolean}
+        floor_band: {type: [string, "null"]}
+        status: {type: string, enum: [DRAFT, PENDING_APPROVAL, ACTIVE, RETIRED]}
+        maker_id: {type: [string, "null"]}
+        checker_id: {type: [string, "null"]}
+        backtest_id: {type: [string, "null"]}
+    Backtest:
+      type: object
+      required: [id, rule_id, alerts_before, alerts_after]
+      properties:
+        id: {type: string, format: uuid}
+        rule_id: {type: string, format: uuid}
+        period_start: {type: string, format: date-time}
+        period_end: {type: string, format: date-time}
+        alerts_before: {type: integer}
+        alerts_after: {type: integer}
+        added_tp: {type: integer}
+        added_fp: {type: integer}
+        removed_tp: {type: integer}
+        removed_fp: {type: integer}
+    Ruleset:
+      type: object
+      required: [version, rule_ids]
+      properties:
+        version: {type: integer}
+        rule_ids: {type: array, items: {type: string}}
+        activated_at: {type: string, format: date-time}
+        previous_version: {type: [integer, "null"]}
+  securitySchemes:
+    bearer: {type: http, scheme: bearer, bearerFormat: JWT}

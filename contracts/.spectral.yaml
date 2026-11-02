@@ -1,0 +1,27 @@
+extends: ["spectral:oas"]
+rules:
+  # Shared component files intentionally have no paths or tags.
+  oas3-api-servers: off
+  info-contact: off
+  operation-tag-defined: off
+  oas3-unused-component: off
+  operation-operationId: error
+  operation-description: off
+  pbip-snake-case-properties:
+    description: JSON properties are snake_case.
+    severity: error
+    given: "$..properties"
+    then:
+      field: "@key"
+      function: pattern
+      functionOptions:
+        match: "^[a-z][a-z0-9_]*$"
+  pbip-no-number-money:
+    description: Money-like fields must be integers in minor units, never number/float.
+    severity: error
+    given: "$..properties[?(@property.match(/amount|_minor$|balance|fee|tax/))]"
+    then:
+      field: type
+      function: pattern
+      functionOptions:
+        notMatch: "^number$"

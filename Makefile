@@ -1,0 +1,69 @@
+# PBIP developer commands. Requires: docker, uv, pnpm, GNU make, bash.
+SHELL := bash
+.SHELLFLAGS := -eu -o pipefail -c
+.DEFAULT_GOAL := help
+
+UV ?= uv
+PNPM ?= pnpm
+COMPOSE_FILE := infra/compose/docker-compose.yml
+ENV_FILE := infra/compose/.env
+COMPOSE := docker compose -f $(COMPOSE_FILE) --env-file $(ENV_FILE)
+PY_PACKAGES := -p pbip_common -p pbip_features -p pbip_generator
+
+.PHONY: help env up up-infra up-all down logs ps lint fmt typecheck test test-unit test-cov \
+        gen-data gen-data-small fixtures clean
+
+help: ## List targets
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-18s %s\n",$$1,$$2}'
+
+env: ## Create infra/compose/.env from the example if missing
+	@test -f $(ENV_FILE) || (cp infra/compose/.env.example $(ENV_FILE) && echo "created $(ENV_FILE)")
+
+up: env ## Start the core stack and wait until healthy
+	$(COMPOSE) --profile core up -d --build --wait
+
+up-infra: env ## Start only infrastructure (postgres, redis, keycloak, mailpit, mlflow)
+	$(COMPOSE) --profile infra up -d --wait
+
+up-all: env ## Start core + observability
+	$(COMPOSE) --profile core --profile obs up -d --build --wait
+
+down: ## Stop the stack (keeps volumes)
+	$(COMPOSE) --profile core --profile infra --profile obs down
+
+logs: ## Follow logs
+	$(COMPOSE) --profile core logs -f --tail=200
+
+ps: ## Show container status
+	$(COMPOSE) --profile core --profile obs ps
+
+fmt: ## Auto-format Python
+	$(UV) run ruff format .
+	$(UV) run ruff check --fix .
+
+lint: ## ruff, import-linter, spectral (+ eslint/prettier once the web app exists)
+	$(UV) run ruff check .
+	$(UV) run ruff format --check .
+	@if [ -f .importlinter ]; then $(UV) run lint-imports; fi
+	$(PNPM) exec spectral lint contracts/openapi/*.yaml --ruleset contracts/.spectral.yaml --fail-severity=error
+	@if [ -d apps/web/src ]; then $(PNPM) -r --if-present run lint; fi
+
+typecheck: ## mypy --strict (+ tsc --noEmit once the web app exists)
+	$(UV) run mypy $(PY_PACKAGES)
+	@if [ -d apps/web/src ]; then $(PNPM) -r --if-present run typecheck; fi
+
+test: ## Unit + property + integration + API tests
+	$(UV) run pytest
+	@if [ -d apps/web/src ]; then $(PNPM) -r --if-present run test; fi
+
+test-cov: ## Tests with coverage report
+	$(UV) run pytest --cov --cov-report=term-missing:skip-covered --cov-report=xml
+
+gen-data: ## Generate the full synthetic dataset (1000 customers, 6 months)
+	$(UV) run pbip-gen --customers 1000 --months 6 --seed 42 --out data/out
+
+gen-data-small: ## Generate the small dataset (150 customers, 2 months)
+	$(UV) run pbip-gen --small --out data/out-small
+
+clean: ## Remove caches and generated data
+	rm -rf .pytest_cache .mypy_cache .ruff_cache htmlcov coverage.xml data/out data/out-small
