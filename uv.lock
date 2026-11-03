@@ -10,6 +10,7 @@ resolution-markers = [
 [manifest]
 members = [
     "bff",
+    "intelligence",
     "payments-core",
     "pbip",
     "pbip-common",
@@ -780,6 +781,39 @@ wheels = [
 ]
 
 [[package]]
+name = "intelligence"
+version = "0.1.0"
+source = { editable = "services/intelligence" }
+dependencies = [
+    { name = "alembic" },
+    { name = "fastapi" },
+    { name = "gunicorn" },
+    { name = "numpy" },
+    { name = "pbip-common" },
+    { name = "polars" },
+    { name = "pyarrow" },
+    { name = "pyyaml" },
+    { name = "scikit-learn" },
+    { name = "sse-starlette" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "alembic", specifier = ">=1.14" },
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "gunicorn", specifier = ">=23" },
+    { name = "numpy", specifier = ">=2.1" },
+    { name = "pbip-common", editable = "libs/pbip_common" },
+    { name = "polars", specifier = ">=1.12" },
+    { name = "pyarrow", specifier = ">=18" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "scikit-learn", specifier = ">=1.5" },
+    { name = "sse-starlette", specifier = ">=2.1" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
+]
+
+[[package]]
 name = "joblib"
 version = "1.6.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1223,6 +1257,7 @@ dev = [
     { name = "fakeredis", extra = ["lua"] },
     { name = "hypothesis" },
     { name = "import-linter" },
+    { name = "intelligence" },
     { name = "mypy" },
     { name = "payments-core" },
     { name = "pbip-common" },
@@ -1253,6 +1288,7 @@ dev = [
     { name = "fakeredis", extras = ["lua"], specifier = ">=2.26" },
     { name = "hypothesis", specifier = ">=6.115" },
     { name = "import-linter", specifier = ">=2.1" },
+    { name = "intelligence", editable = "services/intelligence" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "payments-core", editable = "services/payments_core" },
     { name = "pbip-common", editable = "libs/pbip_common" },
@@ -1343,6 +1379,7 @@ name = "pbip-ml"
 version = "0.1.0"
 source = { editable = "ml" }
 dependencies = [
+    { name = "intelligence" },
     { name = "numpy" },
     { name = "pbip-common" },
     { name = "pbip-features" },
@@ -1363,6 +1400,7 @@ train = [
 
 [package.metadata]
 requires-dist = [
+    { name = "intelligence", editable = "services/intelligence" },
     { name = "lightgbm", marker = "extra == 'train'", specifier = ">=4.5" },
     { name = "mlflow-skinny", marker = "extra == 'train'", specifier = ">=2.17" },
     { name = "numpy", specifier = ">=2.1" },

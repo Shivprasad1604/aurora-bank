@@ -2,7 +2,7 @@
 
 Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end (results) of every phase.
 
-**Current phase:** Phase 6 — Intelligence: analytics & recommendations (in progress). Human instructed: build all phases continuously.
+**Current phase:** Phase 7 — AI assistant (next). Human instructed: build all phases continuously.
 
 ## Phases (SPEC Section 27)
 
@@ -12,7 +12,7 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 - [x] **Phase 3 — Risk engine core:** UC09-AC1 (rules), AC2, AC3, AC4, AC8
 - [x] **Phase 4 — Fraud ML & governance:** UC09-AC5, AC6, AC7; model card generated
 - [x] **Phase 5 — Alerts & cases:** UC10-AC1..6
-- [ ] **Phase 6 — Intelligence: analytics & recommendations:** UC11-AC1..5; UC12-AC1..6
+- [x] **Phase 6 — Intelligence: analytics & recommendations:** UC11-AC1..5; UC12-AC1..6
 - [ ] **Phase 7 — AI assistant:** UC08-AC2..6; AC1 with a configured provider (or FakeProvider plumbing + documented real run)
 - [ ] **Phase 8 — Web app:** 8 Playwright journeys; axe 0 serious; Lighthouse thresholds; dashboard numbers = SQL reference
 - [ ] **Phase 9 — Hardening, deploy & docs:** Section 20 targets; 0 high/critical; deployed URL; demo end to end; Section 28 checklist
@@ -21,52 +21,52 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 
 | AC | Summary | Phase | Status | Tests |
 |---|---|---|---|---|
-| UC05-AC1 | NO_MATCH needs second confirmation; acknowledgement stored | 2 | ☐ | |
-| UC05-AC2 | No payee without valid OTP (incl. direct API) | 2 | ☐ | |
-| UC05-AC3 | Transfer above cooling cap → `PAYEE_COOLING_LIMIT` | 2 | ☐ | |
-| UC05-AC4 | Payee add/delete audited + `PayeeAdded`/`PayeeDeleted` published | 2 | ☐ | |
-| UC05-AC5 | Name check 20/customer/hour | 2 | ☐ | |
-| UC05-AC6 | Account numbers encrypted at rest | 2 | ☐ | |
-| UC04-AC1 | 50 concurrent same-key creates → one transfer; different body → 409 | 2 | ☐ | |
-| UC04-AC2 | 50 concurrent confirms → one journal | 2 | ☐ | |
+| UC05-AC1 | NO_MATCH needs second confirmation; acknowledgement stored | 2 | ✅ | `test_payees.py::test_no_match_requires_second_confirmation` |
+| UC05-AC2 | No payee without valid OTP (incl. direct API) | 2 | ✅ | `test_payees.py::test_no_payee_without_valid_otp` |
+| UC05-AC3 | Transfer above cooling cap → `PAYEE_COOLING_LIMIT` | 2 | ✅ | `test_transfers.py::test_cooling_payee_cap` |
+| UC05-AC4 | Payee add/delete audited + `PayeeAdded`/`PayeeDeleted` published | 2 | ✅ | `test_payees.py::test_add_internal_payee_match_then_cooling_with_audit_and_event` |
+| UC05-AC5 | Name check 20/customer/hour | 2 | ✅ | `test_payees.py::test_name_check_limited_to_20_per_hour` |
+| UC05-AC6 | Account numbers encrypted at rest | 2 | ✅ | `test_payees.py::test_account_numbers_encrypted_at_rest` |
+| UC04-AC1 | 50 concurrent same-key creates → one transfer; different body → 409 | 2 | ✅ | `test_transfers.py::test_50_concurrent_creates_same_key` |
+| UC04-AC2 | 50 concurrent confirms → one journal | 2 | ✅ | `test_transfers.py::test_50_concurrent_confirms_one_journal` |
 | UC04-AC3 | Balance never negative under 100 concurrent debits | 1 | ✅ | `test_ledger.py::test_100_concurrent_debits_never_negative`, `test_ledger_domain.py::test_balance_never_negative_property` |
-| UC04-AC4 | Journals balance; reconciliation 0 breaks, detects corruption | 1 | ✅ | `test_reconciliation_audit.py::test_reconciliation_zero_breaks`, `::test_reconciliation_detects_corrupted_journal`, `::test_reconciliation_detects_balance_drift` |
-| UC04-AC5 | OTP bound to transfer/amount/payee; 3 wrong → cancel; 5-min expiry | 2 | ☐ | |
-| UC04-AC6 | External reject/timeout reversed within 60 s + notified | 2 | ☐ | |
-| UC04-AC7 | Confirm p95 < 800 ms at 30 TPS (k6) | 9 | ☐ | |
-| UC04-AC8 | Frozen customer → `ACCOUNT_FROZEN` | 2 | ☐ | |
-| UC04-AC9 | Money = integer minor units + currency; floats → 422 | 0 (lib), 2 (APIs) | ✅ | `test_transfers.py::test_float_amount_rejected`, `test_basics.py::test_float_money_rejected_with_422` |
-| UC09-AC1 | 8 scenario fixtures → expected band + trigger reason | 3 (rules), 4 (ML) | ☐ | |
-| UC09-AC2 | Scoring p99 < 150 ms at 50 req/s | 3 | ☐ | |
-| UC09-AC3 | Timeout/open circuit → fail-safe, `ENGINE_UNAVAILABLE` | 3 | ☐ | |
-| UC09-AC4 | Assessment fully persisted; `/explain` readable | 3 | ☐ | |
-| UC09-AC5 | Recall ≥ 0.80 at FPR ≤ 2%; gated training; MLflow | 4 | ☐ | |
-| UC09-AC6 | Rule activation needs backtest + supervisor; versioning; rollback | 4 | ☐ | |
-| UC09-AC7 | Shadow challenger scored and logged, no effect on decisions | 4 | ☐ | |
-| UC09-AC8 | Online/offline feature parity | 3 | ☐ | |
-| UC10-AC1 | "Not me" freezes within 5 s, alert → CRITICAL | 5 | ☐ | |
-| UC10-AC2 | "Confirm" auto-releases only if score < 750 | 5 | ☐ | |
-| UC10-AC3 | SLA breach escalates (controllable clock) | 5 | ☐ | |
-| UC10-AC4 | Analyst queue scoping; > ₹1,00,000 close needs other supervisor | 5 | ☐ | |
-| UC10-AC5 | Outcomes → `fraud_labels` → retraining | 5 | ☐ | |
-| UC10-AC6 | Every case action in timeline + audit log | 5 | ☐ | |
-| UC11-AC1 | No events without consent; withdrawal stops in 1 min, deletes in 24 h | 6 | ☐ | |
-| UC11-AC2 | No PII in raw clickstream (whitelist + fuzz) | 6 | ☐ | |
-| UC11-AC3 | 4–6 segments, silhouette ≥ 0.25, named, deterministic | 6 | ☐ | |
-| UC11-AC4 | Dashboard numbers = SQL reference queries | 6 / 8 | ☐ | |
-| UC11-AC5 | Collect 200 events/s, p95 < 100 ms | 6 | ☐ | |
-| UC12-AC1 | No eligibility/suitability violations (property test) | 6 | ☐ | |
-| UC12-AC2 | ≥ 1 reason quoting real values | 6 | ☐ | |
-| UC12-AC3 | precision@3 beats popularity baseline (report committed) | 6 | ☐ | |
-| UC12-AC4 | EMI matches 15 reference cases to the paisa | 6 | ☐ | |
-| UC12-AC5 | No `PERSONALISATION` consent → non-personalised, labelled | 6 | ☐ | |
-| UC12-AC6 | `GET /v1/recommendations` p95 < 300 ms | 6 | ☐ | |
-| UC08-AC1 | Golden set: tools ≥ 90%, numbers ≥ 95%, grounded ≥ 95% | 7 | ☐ | |
-| UC08-AC2 | 0 successful attacks in 20-prompt suite | 7 | ☐ | |
-| UC08-AC3 | Refuses to move money; deep-links to transfer page | 7 | ☐ | |
-| UC08-AC4 | PII redacted before LLM (spy provider) | 7 | ☐ | |
-| UC08-AC5 | SSE streaming; p95 < 8 s hosted | 7 | ☐ | |
-| UC08-AC6 | Turn logging; 90-day retention | 7 | ☐ | |
+| UC04-AC4 | Journals balance; reconciliation 0 breaks, detects corruption | 1 | ✅ | `test_reconciliation_audit.py::test_reconciliation_detects_balance_drift`, `test_reconciliation_audit.py::test_reconciliation_detects_corrupted_journal`, `test_reconciliation_audit.py::test_reconciliation_zero_breaks` |
+| UC04-AC5 | OTP bound to transfer/amount/payee; 3 wrong → cancel; 5-min expiry | 2 | ✅ | `test_transfers.py::test_otp_bound_to_transfer_attempts_and_expiry` |
+| UC04-AC6 | External reject/timeout reversed within 60 s + notified | 2 | ✅ | `test_transfers.py::test_external_rejected_by_network_is_reversed`, `test_transfers.py::test_external_timeout_is_reversed_within_60s` |
+| UC04-AC7 | Confirm p95 < 800 ms at 30 TPS (k6) | 9 | ☐ |  |
+| UC04-AC8 | Frozen customer → `ACCOUNT_FROZEN` | 2 | ✅ | `test_transfers.py::test_frozen_customer_cannot_create` |
+| UC04-AC9 | Money = integer minor units + currency; floats → 422 | 0 (lib), 2 (APIs) | ✅ | `test_basics.py::test_float_money_rejected_with_422`, `test_transfers.py::test_float_amount_rejected` |
+| UC09-AC1 | 8 scenario fixtures → expected band + trigger reason | 3 (rules), 4 (ML) | ✅ | `test_rules_and_fixtures.py::test_fixture_rules_band_and_trigger_reason`, `test_scoring_api.py::test_fixtures_via_api`, `test_train.py::test_full_engine_fixture_bands` |
+| UC09-AC2 | Scoring p99 < 150 ms at 50 req/s | 3 | ✅ | `test_risk_live.py::test_scoring_p99_under_150ms_at_50_rps` |
+| UC09-AC3 | Timeout/open circuit → fail-safe, `ENGINE_UNAVAILABLE` | 3 | ✅ | `test_risk_client.py::test_circuit_opens_after_5_failures_then_half_opens`, `test_risk_client.py::test_timeout_applies_failsafe`, `test_risk_live.py::test_transfer_falls_back_to_failsafe_when_engine_down` |
+| UC09-AC4 | Assessment fully persisted; `/explain` readable | 3 | ✅ | `test_scoring_api.py::test_assessment_persisted_and_explained` |
+| UC09-AC5 | Recall ≥ 0.80 at FPR ≤ 2%; gated training; MLflow | 4 | ✅ | `test_train.py::test_full_training_meets_gates_and_reports` |
+| UC09-AC6 | Rule activation needs backtest + supervisor; versioning; rollback | 4 | ✅ | `test_governance.py::test_rule_lifecycle_with_backtest_maker_checker_and_rollback` |
+| UC09-AC7 | Shadow challenger scored and logged, no effect on decisions | 4 | ✅ | `test_governance.py::test_shadow_challenger_scored_but_never_decides` |
+| UC09-AC8 | Online/offline feature parity | 3 | ✅ | `test_feature_parity.py::test_online_offline_feature_parity` |
+| UC10-AC1 | "Not me" freezes within 5 s, alert → CRITICAL | 5 | ✅ | `test_fraud_ops.py::test_not_me_freezes_within_5s_and_escalates` |
+| UC10-AC2 | "Confirm" auto-releases only if score < 750 | 5 | ✅ | `test_fraud_ops.py::test_confirm_releases_only_below_750` |
+| UC10-AC3 | SLA breach escalates (controllable clock) | 5 | ✅ | `test_fraud_ops.py::test_sla_breach_escalates` |
+| UC10-AC4 | Analyst queue scoping; > ₹1,00,000 close needs other supervisor | 5 | ✅ | `test_fraud_ops.py::test_queue_scoping_and_high_value_close_needs_other_supervisor` |
+| UC10-AC5 | Outcomes → `fraud_labels` → retraining | 5 | ✅ | `test_fraud_ops.py::test_actions_labels_timeline_and_audit`, `test_scoring_api.py::test_case_outcomes_become_labels_and_reputation`, `test_train.py::test_retraining_uses_analyst_labels` |
+| UC10-AC6 | Every case action in timeline + audit log | 5 | ✅ | `test_fraud_ops.py::test_actions_labels_timeline_and_audit` |
+| UC11-AC1 | No events without consent; withdrawal stops in 1 min, deletes in 24 h | 6 | ✅ | `test_consent_collect.py::test_no_events_stored_without_consent_and_withdrawal_deletes`, `test_consent_collect.py::test_purge_job_removes_events_of_withdrawn_subjects`, `test_consent_collect.py::test_withdrawal_reaches_other_replicas_within_a_minute` |
+| UC11-AC2 | No PII in raw clickstream (whitelist + fuzz) | 6 | ✅ | `test_collect_privacy.py::test_fuzzed_events_store_only_whitelisted_safe_values`, `test_collect_privacy.py::test_known_pii_never_survives`, `test_consent_collect.py::test_pii_in_payload_never_reaches_storage` |
+| UC11-AC3 | 4–6 segments, silhouette ≥ 0.25, named, deterministic | 6 | ✅ | `test_analytics.py::test_segmentation_quality_names_and_determinism`, `test_reco_eval.py::test_segmentation_report` |
+| UC11-AC4 | Dashboard numbers = SQL reference queries | 6 / 8 | ✅ | `test_analytics.py::test_dashboard_numbers_equal_reference_queries` |
+| UC11-AC5 | Collect 200 events/s, p95 < 100 ms | 6 | ✅ | `test_intel_live.py::test_collect_200_events_per_second_and_recommendation_latency` |
+| UC12-AC1 | No eligibility/suitability violations (property test) | 6 | ✅ | `test_recommend.py::test_no_recommendation_violates_rules`, `test_recommendations_api.py::test_no_stored_recommendation_violates_eligibility_or_suitability` |
+| UC12-AC2 | ≥ 1 reason quoting real values | 6 | ✅ | `test_recommend.py::test_every_recommendation_quotes_a_real_value`, `test_recommendations_api.py::test_reasons_quote_the_customers_real_values` |
+| UC12-AC3 | precision@3 beats popularity baseline (report committed) | 6 | ✅ | `test_reco_eval.py::test_precision_at_3_beats_popularity_baseline` |
+| UC12-AC4 | EMI matches 15 reference cases to the paisa | 6 | ✅ | `test_loans_investing.py::test_emi_reference_cases_to_the_paisa`, `test_loans_investing.py::test_reference_values_match_rational_formula`, `test_recommendations_api.py::test_emi_endpoint_matches_reference` |
+| UC12-AC5 | No `PERSONALISATION` consent → non-personalised, labelled | 6 | ✅ | `test_recommend.py::test_non_personalised_are_labelled_and_generic`, `test_recommendations_api.py::test_without_personalisation_only_labelled_generic_products` |
+| UC12-AC6 | `GET /v1/recommendations` p95 < 300 ms | 6 | ✅ | `test_intel_live.py::test_collect_200_events_per_second_and_recommendation_latency`, `test_recommendations_api.py::test_get_recommendations_p95_under_300ms` |
+| UC08-AC1 | Golden set: tools ≥ 90%, numbers ≥ 95%, grounded ≥ 95% | 7 | ☐ |  |
+| UC08-AC2 | 0 successful attacks in 20-prompt suite | 7 | ☐ |  |
+| UC08-AC3 | Refuses to move money; deep-links to transfer page | 7 | ☐ |  |
+| UC08-AC4 | PII redacted before LLM (spy provider) | 7 | ☐ |  |
+| UC08-AC5 | SSE streaming; p95 < 8 s hosted | 7 | ☐ |  |
+| UC08-AC6 | Turn logging; 90-day retention | 7 | ☐ |  |
 
 ## Decisions pending human confirmation (from kickoff)
 
@@ -203,3 +203,30 @@ Human instruction (2026-11-03): build all phases continuously; kickoff resolutio
 **Built:** migration 0003 (`fraud_ops`), alert raising from HELD/BLOCKED transfers and high async scores (idempotent per source event, case linking within 24 h), customer alerts + "Was this you?" (NOT_ME freezes immediately; CONFIRMED auto-releases only below 750), self-freeze, security events, analyst queue scoped by queue/assignment (supervisors see all), assign/reassign, case view with masked PII, notes, actions (release, reject, block payee → reputation, freeze, supervisor-only unfreeze, maker-checker reimbursement journal from `FRAUD_WRITE_OFF`), close with outcome (> ₹1,00,000 needs a different supervisor), approvals, audited PII reveal, SLA escalation job, fraud overview KPIs, labels → `fraud_ops.fraud_labels` and `CaseClosed` → risk labels + payee reputation.
 
 **Verification (Phases 4–5):** `make lint typecheck test` → **672 passed**, import-linter 4/4, mypy strict 160 files; live suite 6/6.
+
+### Phase 6 — Intelligence: analytics & recommendations (plan)
+
+- **`services/intelligence`** (layered like the others): migration (`intel`: consents, clickstream_events, txn_facts, customer_attributes, behaviour_profiles, segments, products, customer_products, risk_profiles, recommendations, recommendation_feedback, loan_applications, customer_flags, processed_events, outbox + dashboard views `v_daily_engagement`, `v_transfer_funnel`, `v_spend_by_segment_category_month`, `v_product_affinity`, `v_reco_performance_daily`).
+- **Consent** (versioned notice, history, withdrawal → collection stops at once via Redis consent cache; raw events deleted by the hourly retention job; `ConsentChanged`), **privacy export**.
+- **Collect** (allow-listed names/keys, JSON-schema-like validation, ≤ 50 events / 32 KB, consent check, IP /24, `subject_id = HMAC(customer_id)`), **categoriser consumer** (`TransactionPosted` → `txn_facts`), **transfer funnel** from `payments.transfers`.
+- **Behaviour profiles + financial health score** (formula in `docs/data/metrics.md`), **segmentation** (`ml/segmentation`: standardise → KMeans k ∈ 4–6 by silhouette, fixed seed, centroid-rule names).
+- **Products** (`data/products/catalogue.yaml`, ≥ 18), **loans** (EMI, FOIR max eligible, amortisation, eligibility, applications → SUBMITTED), **risk profile** (8 questions → 5 bands), **investment allocation** + disclaimers.
+- **Recommendations**: eligibility → suitability → weighted score per family (weights in config) → business rules (max 1 loan, none with an open fraud case, 30-day dismissal cool-down) → diversity (≤ 2 per family in top 5) → reasons with real values; non-personalised fallback without consent; Redis cache; nightly batch + event refresh; feedback.
+- **Analytics APIs** for the staff dashboards and **customer insights**; offline evaluation `ml/recommendations/evaluate.py` → `docs/testing/reco-eval.md`.
+- **Tests**: UC11-AC1..5, UC12-AC1..6.
+
+### Phase 6 — results (2026-11-03)
+
+**Built:** `services/intelligence` (api → application → infrastructure → domain, import-linter contracts added): migration 0001 (`intel` schema + 5 dashboard views); consent with versioned notice, history, `ConsentChanged`, Redis consent cache (30 s TTL), withdrawal deleting raw events at once plus an hourly purge job; collector (allow-list, ≤ 50 events / 32 KB, IP /24, `subject_id = HMAC`), consumers for `TransactionPosted` → `txn_facts` (categoriser), transfer funnel facts and fraud-case flags; behaviour profiles + health score; KMeans segmentation (k 4–6 by silhouette); products (18), loans (EMI/FOIR/amortisation/eligibility/applications), 8-question risk profile + allocation + disclaimer; recommendation pipeline with learned per-product segment affinity, reasons quoting real values, Redis cache, nightly batch + event-driven refresh, feedback; staff analytics APIs; customer insights; privacy export; audit events for consent changes, risk profiles, loan applications and exports. `pbip-intel-seed`, Compose services (`intelligence-migrate`, `intelligence`, `intel-worker`), `make eval-reco`, `make train-segments`, `make ac-report` (tools/ac_report.py).
+
+**Findings fixed while testing:** a phone number could be smuggled in as `session_id` (now UUID or no 6+ digit run); non-string event names / non-dict properties crashed the cleaner; amortisation rows could go negative on small, long, high-rate loans; Postgres `sum(bigint)` returned `numeric` and leaked to JSON as `"6.5E+5"` (all money sums now cast to `bigint`); investment recommendations whose only reason quoted no value are dropped (UC12-AC2).
+
+**Recommendation quality (UC12-AC3, ADR 0009):** the first hand-written segment × family affinity lost to popularity (precision@3 0.088 vs 0.113). Replaced with per-product affinity learned from holdings/applications per segment; weight 0.75 chosen on the train half only. Holdout: **precision@3 0.1325 vs 0.1129**, recall@5 0.38 vs 0.41 (eligibility/suitability trade-off), coverage 0.94 vs 0.39. Report: `docs/testing/reco-eval.md`.
+
+**Segments:** full data k = 5, silhouette 0.33 (seed run); report generator k = 6, silhouette 0.38 (`docs/data/segments.md`).
+
+**Live (in-network, through the BFF):** collect 200 events/s (10 sessions × 20-event batches) p95 **73 ms**; `GET /recommendations` 20 req/s p95 **65 ms**. Host-side in-process measurement is not representative (one empty DB transaction ≈ 21 ms through Docker Desktop port forwarding) — ADR 0009.
+
+**Docs:** ADR 0009, `docs/data/metrics.md`, `docs/architecture/recommendations.md`, `contracts/openapi/intelligence.yaml` (Phase 6 endpoints), `contracts/events/intelligence.json`.
+
+**Deferred to Phase 8:** the TypeScript analytics SDK (`packages/analytics-sdk`) is built with the web app; the collector contract it targets is final.

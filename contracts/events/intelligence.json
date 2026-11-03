@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.aurora.example/events/intelligence.json",
+  "title": "Event payloads produced by intelligence (customer.consents, intel.recommendations)",
+  "$defs": {
+    "ConsentChanged": {
+      "type": "object",
+      "description": "Stream customer.consents. Consumers must stop processing the purpose for this customer.",
+      "required": ["customer_id", "purpose", "granted", "notice_version", "occurred_at"],
+      "additionalProperties": false,
+      "properties": {
+        "customer_id": {"type": "string", "format": "uuid"},
+        "purpose": {"enum": ["ANALYTICS", "PERSONALISATION", "ASSISTANT_HISTORY"]},
+        "granted": {"type": "boolean"},
+        "notice_version": {"type": "string"},
+        "occurred_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "RecommendationFeedback": {
+      "type": "object",
+      "description": "Stream intel.recommendations. Envelope subject carries the pseudonymous subject_id only.",
+      "required": ["recommendation_id", "product_id", "type", "occurred_at"],
+      "additionalProperties": false,
+      "properties": {
+        "recommendation_id": {"type": "string", "format": "uuid"},
+        "product_id": {"type": "string"},
+        "type": {"enum": ["IMPRESSION", "CLICK", "DISMISS", "APPLY"]},
+        "occurred_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "AuditEvent": {
+      "type": "object",
+      "description": "Stream audit.events (single writer in payments_core). Actions: CONSENT_CHANGED, LOAN_APPLICATION_SUBMITTED, RISK_PROFILE_SUBMITTED, PRIVACY_EXPORT.",
+      "required": ["id", "occurred_at", "actor_type", "action", "entity_type"],
+      "properties": {
+        "id": {"type": "string", "format": "uuid"},
+        "occurred_at": {"type": "string", "format": "date-time"},
+        "actor_type": {"enum": ["CUSTOMER", "STAFF", "SYSTEM"]},
+        "actor_id": {"type": ["string", "null"]},
+        "action": {"type": "string"},
+        "entity_type": {"type": "string"},
+        "entity_id": {"type": ["string", "null"]},
+        "before": {"type": ["object", "null"]},
+        "after": {"type": ["object", "null"]}
+      }
+    }
+  }
+}

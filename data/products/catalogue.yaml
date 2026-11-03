@@ -1,0 +1,87 @@
+# Aurora Bank product catalogue (simulated; rates are illustrative, not offers).
+# risk_level: 1 (capital protected) … 5 (high volatility). Money in paise; rates in basis points.
+version: 1
+products:
+  - {id: LN-PERSONAL, family: LOAN, subtype: PERSONAL, name: Aurora Personal Loan, risk_level: 1,
+     rate_bps: 1199, min_amount_minor: 5000000, max_amount_minor: 2500000000,
+     min_tenure_months: 12, max_tenure_months: 60, lock_in_months: 0, tax_benefit: false,
+     description: "Unsecured loan for planned expenses, 10.99%–18% p.a. depending on profile.",
+     eligibility: {min_age: 21, max_age: 60, min_monthly_income_minor: 2500000, requires_regular_income: true}}
+  - {id: LN-HOME, family: LOAN, subtype: HOME, name: Aurora Home Loan, risk_level: 1,
+     rate_bps: 865, min_amount_minor: 50000000, max_amount_minor: 50000000000,
+     min_tenure_months: 60, max_tenure_months: 360, lock_in_months: 0, tax_benefit: true,
+     description: "Buy or build a home; up to 30 years; interest and principal tax benefits.",
+     eligibility: {min_age: 21, max_age: 60, min_monthly_income_minor: 4000000, requires_regular_income: true}}
+  - {id: LN-CAR, family: LOAN, subtype: CAR, name: Aurora Car Loan, risk_level: 1,
+     rate_bps: 925, min_amount_minor: 10000000, max_amount_minor: 3000000000,
+     min_tenure_months: 12, max_tenure_months: 84, lock_in_months: 0, tax_benefit: false,
+     description: "New or used car finance up to 7 years.",
+     eligibility: {min_age: 21, max_age: 60, min_monthly_income_minor: 3000000, requires_regular_income: true}}
+  - {id: LN-EDU, family: LOAN, subtype: EDUCATION, name: Aurora Education Loan, risk_level: 1,
+     rate_bps: 1050, min_amount_minor: 10000000, max_amount_minor: 4000000000,
+     min_tenure_months: 12, max_tenure_months: 120, lock_in_months: 0, tax_benefit: true,
+     description: "Study in India or abroad; Section 80E interest deduction.",
+     eligibility: {min_age: 18, max_age: 60, min_monthly_income_minor: 0, requires_regular_income: false}}
+  - {id: FD-1Y, family: INVESTMENT, subtype: FIXED_DEPOSIT, name: Fixed Deposit 1 year, risk_level: 1,
+     rate_bps: 650, min_amount_minor: 1000000, max_amount_minor: 10000000000,
+     min_tenure_months: 12, max_tenure_months: 12, lock_in_months: 0, tax_benefit: false,
+     description: "Guaranteed return; premature withdrawal allowed with a small penalty.",
+     eligibility: {min_age: 18}}
+  - {id: FD-3Y, family: INVESTMENT, subtype: FIXED_DEPOSIT, name: Fixed Deposit 3 years, risk_level: 1,
+     rate_bps: 700, min_amount_minor: 1000000, max_amount_minor: 10000000000,
+     min_tenure_months: 36, max_tenure_months: 36, lock_in_months: 0, tax_benefit: false,
+     description: "Higher fixed rate for a three-year horizon.", eligibility: {min_age: 18}}
+  - {id: FD-5Y, family: INVESTMENT, subtype: FIXED_DEPOSIT, name: Tax-saver FD 5 years, risk_level: 1,
+     rate_bps: 725, min_amount_minor: 1000000, max_amount_minor: 15000000,
+     min_tenure_months: 60, max_tenure_months: 60, lock_in_months: 60, tax_benefit: true,
+     description: "Section 80C deduction up to ₹1.5 lakh; 5-year lock-in.", eligibility: {min_age: 18}}
+  - {id: RD-1Y, family: INVESTMENT, subtype: RECURRING_DEPOSIT, name: Recurring Deposit, risk_level: 1,
+     rate_bps: 660, min_amount_minor: 50000, max_amount_minor: 10000000,
+     min_tenure_months: 6, max_tenure_months: 120, lock_in_months: 0, tax_benefit: false,
+     description: "Save a fixed amount every month at a fixed rate.", eligibility: {min_age: 18}}
+  - {id: MF-LIQUID, family: INVESTMENT, subtype: LIQUID_FUND, name: Aurora Liquid Fund, risk_level: 1,
+     rate_bps: 690, min_amount_minor: 50000, max_amount_minor: 100000000000,
+     min_tenure_months: 0, max_tenure_months: 0, lock_in_months: 0, tax_benefit: false,
+     description: "Parking for idle cash; redeem in one working day. Market-linked.",
+     eligibility: {min_age: 18}}
+  - {id: MF-DEBT, family: INVESTMENT, subtype: DEBT_FUND, name: Aurora Short Duration Debt Fund, risk_level: 2,
+     rate_bps: 740, min_amount_minor: 100000, max_amount_minor: 100000000000,
+     min_tenure_months: 0, max_tenure_months: 0, lock_in_months: 0, tax_benefit: false,
+     description: "High-quality bonds for 1–3 year goals. Market-linked.", eligibility: {min_age: 18}}
+  - {id: GOV-BOND, family: INVESTMENT, subtype: GOVERNMENT_BOND, name: Government Savings Bond, risk_level: 1,
+     rate_bps: 805, min_amount_minor: 100000, max_amount_minor: 100000000000,
+     min_tenure_months: 84, max_tenure_months: 84, lock_in_months: 84, tax_benefit: false,
+     description: "Sovereign-backed floating-rate bond; 7-year term.", eligibility: {min_age: 18}}
+  - {id: MF-HYBRID, family: INVESTMENT, subtype: HYBRID_FUND, name: Aurora Balanced Advantage Fund, risk_level: 3,
+     rate_bps: 0, min_amount_minor: 50000, max_amount_minor: 100000000000,
+     min_tenure_months: 0, max_tenure_months: 0, lock_in_months: 0, tax_benefit: false,
+     description: "Mix of equity and debt that adjusts with market valuations.", eligibility: {min_age: 18}}
+  - {id: MF-INDEX, family: INVESTMENT, subtype: INDEX_FUND, name: Aurora Nifty 50 Index Fund, risk_level: 4,
+     rate_bps: 0, min_amount_minor: 50000, max_amount_minor: 100000000000,
+     min_tenure_months: 0, max_tenure_months: 0, lock_in_months: 0, tax_benefit: false,
+     description: "Low-cost exposure to India's 50 largest companies. Volatile in the short term.",
+     eligibility: {min_age: 18}}
+  - {id: MF-ELSS, family: INVESTMENT, subtype: ELSS, name: Aurora Tax Saver (ELSS), risk_level: 5,
+     rate_bps: 0, min_amount_minor: 50000, max_amount_minor: 100000000000,
+     min_tenure_months: 36, max_tenure_months: 0, lock_in_months: 36, tax_benefit: true,
+     description: "Equity fund with Section 80C benefit and a 3-year lock-in. High volatility.",
+     eligibility: {min_age: 18, requires_regular_income: true}}
+  - {id: SV-HIGHYIELD, family: SAVINGS, subtype: HIGH_YIELD, name: Aurora High-Yield Savings, risk_level: 1,
+     rate_bps: 450, min_amount_minor: 2500000, max_amount_minor: 100000000000,
+     min_tenure_months: 0, max_tenure_months: 0, lock_in_months: 0, tax_benefit: false,
+     description: "Earn up to 4.5% on balances above ₹25,000.", eligibility: {min_age: 18}}
+  - {id: SV-SWEEP, family: SAVINGS, subtype: SWEEP_IN_FD, name: Sweep-in FD, risk_level: 1,
+     rate_bps: 675, min_amount_minor: 5000000, max_amount_minor: 100000000000,
+     min_tenure_months: 12, max_tenure_months: 12, lock_in_months: 0, tax_benefit: false,
+     description: "Balances above ₹50,000 earn FD rates and sweep back when you need them.",
+     eligibility: {min_age: 18}}
+  - {id: INS-TERM, family: INSURANCE, subtype: TERM_LIFE, name: Aurora Term Life Cover, risk_level: 1,
+     rate_bps: 0, min_amount_minor: 2500000000, max_amount_minor: 100000000000,
+     min_tenure_months: 120, max_tenure_months: 480, lock_in_months: 0, tax_benefit: true,
+     description: "Pure protection for your family; Section 80C premium deduction.",
+     eligibility: {min_age: 18, max_age: 60, requires_regular_income: true}}
+  - {id: INS-HEALTH, family: INSURANCE, subtype: HEALTH, name: Aurora Family Health Cover, risk_level: 1,
+     rate_bps: 0, min_amount_minor: 50000000, max_amount_minor: 10000000000,
+     min_tenure_months: 12, max_tenure_months: 12, lock_in_months: 0, tax_benefit: true,
+     description: "Cashless hospitalisation for the family; Section 80D premium deduction.",
+     eligibility: {min_age: 18, max_age: 75}}

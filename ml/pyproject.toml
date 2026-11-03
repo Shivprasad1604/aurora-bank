@@ -11,6 +11,7 @@ dependencies = [
     "numpy>=2.1",
     "pyyaml>=6.0",
     "risk-engine",
+    "intelligence",
 ]
 
 [project.optional-dependencies]
@@ -33,3 +34,4 @@ packages = ["fraud", "segmentation", "recommendations"]
 pbip-common = { workspace = true }
 pbip-features = { workspace = true }
 risk-engine = { workspace = true }
+intelligence = { workspace = true }

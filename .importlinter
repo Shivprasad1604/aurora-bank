@@ -2,6 +2,7 @@
 root_packages =
     payments_core
     risk_engine
+    intelligence
 include_external_packages = True
 
 [importlinter:contract:pc-layers]
@@ -49,3 +50,29 @@ forbidden_modules =
     redis
     httpx
     fastapi
+
+[importlinter:contract:in-layers]
+name = intelligence layers (api -> application -> domain <- infrastructure)
+type = layers
+layers =
+    intelligence.main
+    intelligence.api | intelligence.workers | intelligence.seed
+    intelligence.bootstrap
+    intelligence.application
+    intelligence.infrastructure
+    intelligence.domain
+
+[importlinter:contract:in-domain-pure]
+name = intelligence domain is pure
+type = forbidden
+source_modules =
+    intelligence.domain
+forbidden_modules =
+    sqlalchemy
+    redis
+    httpx
+    fastapi
+    starlette
+    asyncpg
+    alembic
+    sklearn

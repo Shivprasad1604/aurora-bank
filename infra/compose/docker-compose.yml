@@ -235,6 +235,54 @@ services:
     depends_on: *re-deps
     restart: unless-stopped
 
+  intelligence-migrate:
+    image: pbip/intelligence:dev
+    build:
+      context: ../..
+      dockerfile: infra/docker/python.Dockerfile
+      args: {PACKAGE: intelligence}
+    profiles: ["core"]
+    command: ["alembic", "-c", "services/intelligence/alembic.ini", "upgrade", "head"]
+    environment:
+      MIGRATION_DATABASE_URL: postgresql+asyncpg://pbip_migrator:${PBIP_MIGRATOR_PASSWORD:-change-me-migrator}@postgres:5432/${POSTGRES_DB:-pbip}
+      PYTHONPATH: /app/services/intelligence/src
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  intelligence:
+    image: pbip/intelligence:dev
+    pull_policy: never
+    profiles: ["core"]
+    command: ["gunicorn", "intelligence.main:app", "-k", "uvicorn.workers.UvicornWorker",
+              "-b", "0.0.0.0:8003", "-w", "2", "--graceful-timeout", "20"]
+    environment: &in-env
+      ENV: ${ENV:-dev}
+      DATABASE_URL: postgresql+asyncpg://pbip_app:${PBIP_APP_PASSWORD:-change-me-app}@postgres:5432/${POSTGRES_DB:-pbip}
+      REDIS_URL: redis://redis:6379/0
+      OIDC_ISSUER: ${OIDC_PUBLIC_ISSUER:-http://localhost:8081/realms/aurora}
+      OIDC_JWKS_URL: http://keycloak:8080/realms/aurora/protocol/openid-connect/certs
+      OIDC_AUDIENCE: pbip-services
+      HMAC_KEY: ${PBIP_HMAC_KEY}
+      MASTER_KEY_B64: ${PBIP_MASTER_KEY_B64}
+      PAYMENTS_CORE_URL: http://payments-core:8001
+    ports: ["8003:8003"]
+    depends_on: &in-deps
+      intelligence-migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8003/health/ready').status==200 else 1)"]
+
+  intel-worker:
+    image: pbip/intelligence:dev
+    pull_policy: never
+    profiles: ["core"]
+    command: ["python", "-m", "intelligence.workers", "all"]
+    environment: *in-env
+    depends_on: *in-deps
+    restart: unless-stopped
+
 volumes:
   pgdata:
   redisdata:

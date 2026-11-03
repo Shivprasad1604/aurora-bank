@@ -10,10 +10,10 @@ ENV_FILE := infra/compose/.env
 export PYTHONIOENCODING := utf-8
 -include $(ENV_FILE)
 COMPOSE := docker compose -f $(COMPOSE_FILE) --env-file $(ENV_FILE)
-PY_PACKAGES := -p pbip_common -p pbip_features -p pbip_generator -p payments_core -p bff -p risk_engine -p fraud
+PY_PACKAGES := -p pbip_common -p pbip_features -p pbip_generator -p payments_core -p bff -p risk_engine -p intelligence -p fraud -p segmentation -p recommendations
 
 .PHONY: help env up up-infra up-all down logs ps lint fmt typecheck test test-live test-cov seed \
-        gen-data gen-data-small fixtures clean
+        gen-data gen-data-small fixtures clean eval-reco train-segments train-fraud ac-report
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-18s %s\n",$$1,$$2}'
@@ -75,10 +75,20 @@ seed: ## Generate data and load it (DB + Keycloak users); safe to rerun
 	$(UV) run pbip-seed --data data/out --reset
 	$(UV) run pbip-risk-seed --data data/out
 	$(MAKE) train-fraud
+	$(UV) run pbip-intel-seed --data data/out --reset
 	cd ml && $(UV) run python -m fraud.backfill --data ../data/out --model-version latest 	  --dsn postgresql://$(or $(POSTGRES_USER),pbip_admin):$(or $(POSTGRES_PASSWORD),change-me-admin)@localhost:$(or $(POSTGRES_HOST_PORT),5432)/pbip
+
+eval-reco: ## Offline recommendation evaluation (writes docs/testing/reco-eval.md)
+	cd ml && $(UV) run python -m recommendations.evaluate --data ../data/out
+
+train-segments: ## Segmentation report (writes docs/data/segments.md)
+	cd ml && $(UV) run python -m segmentation.train --data ../data/out
 
 train-fraud: ## Train, gate and register the fraud model in MLflow (writes ml/fraud/model_card.md)
 	cd ml && $(UV) run python -m fraud.train --data ../data/out --mlflow-uri http://localhost:5000
 
 clean: ## Remove caches and generated data
 	rm -rf .pytest_cache .mypy_cache .ruff_cache htmlcov coverage.xml data/out data/out-small
+
+ac-report: ## AC traceability: docs/testing/ac-traceability.md + PROGRESS table (fails on gaps)
+	$(UV) run python tools/ac_report.py --check

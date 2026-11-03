@@ -114,7 +114,8 @@ class FraudModel:
     def score(self, features: dict[str, Any]) -> tuple[int, list[dict[str, Any]]]:
         x = np.array([encode(features)], dtype=np.float64)
         p = float(self.proba(x)[0])
-        contrib = self.booster.predict(x, pred_contrib=True, num_threads=1)[0][:-1]  # last = expected value
+        # The last contribution column is the expected value, not a feature.
+        contrib = self.booster.predict(x, pred_contrib=True, num_threads=1)[0][:-1]
         by_feature: dict[str, float] = {}
         for col, c in zip(columns(), contrib, strict=True):
             by_feature[source_feature(col)] = by_feature.get(source_feature(col), 0.0) + float(c)

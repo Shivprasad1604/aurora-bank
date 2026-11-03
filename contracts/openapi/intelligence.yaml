@@ -4,8 +4,8 @@ info:
   version: 0.1.0
   description: |
     Consent, clickstream collection, behaviour profiles and segments, products, loans,
-    risk profiles, recommendations, analytics and the AI assistant. Draft — expanded in
-    Phases 6 and 7.
+    risk profiles, recommendations, analytics and the AI assistant. Phase 6 complete; the assistant is expanded in
+    Phase 7.
 servers:
   - url: http://localhost:8003
 security:
@@ -18,6 +18,7 @@ tags:
   - {name: recommendations}
   - {name: assistant}
   - {name: analytics}
+  - {name: insights}
 paths:
   /v1/consents:
     get:
@@ -37,28 +38,24 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [purposes, notice_version]
-              properties:
-                purposes:
-                  type: array
-                  maxItems: 3
-                  items:
-                    type: object
-                    additionalProperties: false
-                    required: [purpose, granted]
-                    properties:
-                      purpose: {type: string, enum: [ANALYTICS, PERSONALISATION, ASSISTANT_HISTORY]}
-                      granted: {type: boolean}
-                notice_version: {type: string}
+            schema: {$ref: "#/components/schemas/ConsentsUpdate"}
       responses:
         "200":
           description: Updated consents
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Consents"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/privacy/export:
+    post:
+      tags: [consent]
+      operationId: privacyExport
+      responses:
+        "200":
+          description: All intelligence data held about the caller
+          content:
+            application/json:
+              schema: {type: object}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
   /v1/collect:
     post:
@@ -68,25 +65,35 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [events]
-              properties:
-                events:
-                  type: array
-                  maxItems: 50
-                  items: {$ref: "#/components/schemas/ClickEvent"}
+            schema: {$ref: "#/components/schemas/CollectBatch"}
       responses:
         "202":
           description: Accepted (stored only with ANALYTICS consent)
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  accepted: {type: integer}
-                  dropped: {type: integer}
+              schema: {$ref: "#/components/schemas/CollectResult"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/insights/summary:
+    get:
+      tags: [insights]
+      operationId: insightsSummary
+      responses:
+        "200":
+          description: Financial health score, income, spend, segment
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/insights/spending:
+    get:
+      tags: [insights]
+      operationId: insightsSpending
+      responses:
+        "200":
+          description: Spend by category and month; income vs spend
+          content:
+            application/json:
+              schema: {type: object}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
   /v1/products:
     get:
@@ -96,7 +103,20 @@ paths:
         - {name: family, in: query, schema: {type: string, enum: [LOAN, INVESTMENT, SAVINGS, INSURANCE]}}
       responses:
         "200":
-          description: Products
+          description: Active products
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/products/{product_id}:
+    get:
+      tags: [products]
+      operationId: getProduct
+      parameters:
+        - {name: product_id, in: path, required: true, schema: {type: string, maxLength: 20}}
+      responses:
+        "200":
+          description: Product
           content:
             application/json:
               schema: {type: object}
@@ -109,17 +129,89 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [principal, annual_rate_bps, tenure_months]
-              properties:
-                principal: {$ref: "./common.yaml#/components/schemas/Money"}
-                annual_rate_bps: {type: integer, minimum: 1, maximum: 5000}
-                tenure_months: {type: integer, minimum: 1, maximum: 360}
+            schema: {$ref: "#/components/schemas/EmiRequest"}
       responses:
         "200":
-          description: EMI and amortisation
+          description: EMI, totals and amortisation schedule
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/loans/eligibility:
+    post:
+      tags: [loans]
+      operationId: loanEligibility
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/LoanRequest"}
+      responses:
+        "200":
+          description: Eligibility, FOIR, max eligible amount, EMI and schedule
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/loans/applications:
+    post:
+      tags: [loans]
+      operationId: submitLoanApplication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/LoanRequest"}
+      responses:
+        "201":
+          description: Application SUBMITTED
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LoanApplication"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+    get:
+      tags: [loans]
+      operationId: listLoanApplications
+      responses:
+        "200":
+          description: The caller's applications
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/risk-profile/questionnaire:
+    get:
+      tags: [products]
+      operationId: riskQuestionnaire
+      responses:
+        "200":
+          description: 8 questions with options and disclaimer
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/risk-profile:
+    get:
+      tags: [products]
+      operationId: getRiskProfile
+      responses:
+        "200":
+          description: Risk profile, investable surplus, allocation, disclaimer
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+    post:
+      tags: [products]
+      operationId: submitRiskProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RiskAnswers"}
+      responses:
+        "200":
+          description: Scored risk profile
           content:
             application/json:
               schema: {type: object}
@@ -131,6 +223,34 @@ paths:
       responses:
         "200":
           description: Top recommendations with reasons
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Recommendations"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/recommendations/{rec_id}/feedback:
+    post:
+      tags: [recommendations]
+      operationId: recommendationFeedback
+      parameters:
+        - {name: rec_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Feedback"}
+      responses:
+        "204":
+          description: Recorded
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/analytics/{name}:
+    get:
+      tags: [analytics]
+      operationId: analytics
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string, enum: [overview, engagement, spend, segments, product-affinity, recommendations]}}
+      responses:
+        "200":
+          description: Staff dashboard data (DATA_ANALYST, COMPLIANCE_OFFICER)
           content:
             application/json:
               schema: {type: object}
@@ -162,30 +282,141 @@ components:
   schemas:
     Consents:
       type: object
-      required: [purposes]
+      required: [notice_version, purposes, history]
       properties:
-        purposes:
-          type: object
-          additionalProperties: {type: boolean}
         notice_version: {type: string}
-        history: {type: array, items: {type: object}}
-    ClickEvent:
+        purposes:
+          type: array
+          items:
+            type: object
+            required: [purpose, granted]
+            properties:
+              purpose: {type: string, enum: [ANALYTICS, PERSONALISATION, ASSISTANT_HISTORY]}
+              granted: {type: boolean}
+              updated_at: {type: [string, "null"], format: date-time}
+        history: {type: array, maxItems: 50, items: {type: object}}
+    ConsentsUpdate:
       type: object
       additionalProperties: false
-      required: [event_id, event_name, session_id, occurred_at]
+      required: [purposes, notice_version]
       properties:
-        event_id: {type: string, format: uuid}
+        purposes:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            additionalProperties: false
+            required: [purpose, granted]
+            properties:
+              purpose: {type: string, enum: [ANALYTICS, PERSONALISATION, ASSISTANT_HISTORY]}
+              granted: {type: boolean}
+        notice_version:
+          type: string
+          maxLength: 20
+          description: Must equal the current privacy-notice version (422 otherwise).
+    CollectBatch:
+      type: object
+      additionalProperties: false
+      required: [events]
+      description: >-
+        At most 50 events and 32 KB. Unknown keys are dropped and values are re-validated
+        against an allow-list; events that fail are dropped, never stored.
+      properties:
+        events: {type: array, maxItems: 50, items: {$ref: "#/components/schemas/ClickEvent"}}
+    CollectResult:
+      type: object
+      required: [accepted, dropped]
+      properties:
+        accepted: {type: integer}
+        dropped: {type: integer}
+    ClickEvent:
+      type: object
+      required: [event_name, session_id]
+      properties:
         event_name:
           type: string
           enum: [page_view, click, session_start, session_end, product_view, product_dwell,
                  reco_impression, reco_click, reco_dismiss, assistant_open, assistant_message]
-        session_id: {type: string, maxLength: 64}
+        session_id: {type: string, maxLength: 64, description: Random UUID from the SDK}
         page: {type: string, maxLength: 128}
         element_id: {type: string, maxLength: 64}
         product_id: {type: string, maxLength: 64}
         recommendation_id: {type: string, maxLength: 64}
-        properties: {type: object}
+        properties:
+          type: object
+          description: >-
+            At most 12 keys. Allowed: duration_ms, position, dwell_ms, referrer_page, step, variant,
+            result, tab. Values must be short identifiers or numbers.
         device_type: {type: string, enum: [mobile, desktop, tablet]}
         occurred_at: {type: string, format: date-time}
+    EmiRequest:
+      type: object
+      additionalProperties: false
+      required: [principal, annual_rate_bps, tenure_months]
+      properties:
+        principal: {$ref: "./common.yaml#/components/schemas/Money"}
+        annual_rate_bps: {type: integer, minimum: 1, maximum: 5000}
+        tenure_months: {type: integer, minimum: 1, maximum: 360}
+    LoanRequest:
+      type: object
+      additionalProperties: false
+      required: [product_id, amount, tenure_months]
+      properties:
+        product_id: {type: string, maxLength: 20}
+        amount: {$ref: "./common.yaml#/components/schemas/Money"}
+        tenure_months: {type: integer, minimum: 1, maximum: 360}
+    LoanApplication:
+      type: object
+      required: [id, product_id, amount, tenure_months, rate_bps, emi, foir_bps, status, submitted_at]
+      properties:
+        id: {type: string, format: uuid}
+        product_id: {type: string}
+        amount: {$ref: "./common.yaml#/components/schemas/Money"}
+        tenure_months: {type: integer}
+        rate_bps: {type: integer}
+        emi: {$ref: "./common.yaml#/components/schemas/Money"}
+        foir_bps: {type: integer}
+        status: {type: string, enum: [SUBMITTED]}
+        submitted_at: {type: string, format: date-time}
+    RiskAnswers:
+      type: object
+      additionalProperties: false
+      required: [answers]
+      properties:
+        answers:
+          type: object
+          description: q1..q8 mapped to an option index 0–4.
+          additionalProperties: {type: integer, minimum: 0, maximum: 4}
+    Recommendations:
+      type: object
+      required: [personalised, items]
+      properties:
+        personalised: {type: boolean}
+        generated_at: {type: [string, "null"], format: date-time}
+        items:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            required: [product_id, rank, reasons, personalised]
+            properties:
+              id: {type: [string, "null"], format: uuid}
+              product_id: {type: string}
+              name: {type: string}
+              family: {type: string, enum: [LOAN, INVESTMENT, SAVINGS, INSURANCE]}
+              rank: {type: integer}
+              score: {type: number}
+              reasons: {type: array, minItems: 1, maxItems: 3, items: {type: string}}
+              personalised: {type: boolean}
+              label:
+                type: [string, "null"]
+                description: '"Not personalised" when PERSONALISATION consent is not given.'
+    Feedback:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type: {type: string, enum: [IMPRESSION, CLICK, DISMISS, APPLY]}
+        reason: {type: string, maxLength: 200}
   securitySchemes:
     bearer: {type: http, scheme: bearer, bearerFormat: JWT}
