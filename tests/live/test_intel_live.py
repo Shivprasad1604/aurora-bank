@@ -163,3 +163,28 @@ def test_collect_200_events_per_second_and_recommendation_latency() -> None:
     sys.stdout.write(f"recommendations {res}\n")
     assert res["errors"] == 0, res
     assert res["p95_ms"] < 300, res
+
+
+@pytest.mark.ac("UC08-AC5")
+def test_assistant_streams_through_the_bff() -> None:
+    client, h = _session("vikram.singh")
+    try:
+        conv = client.post(f"{BFF}/api/assistant/conversations", headers=h)
+        assert conv.status_code == 201, conv.text
+        cid = conv.json()["id"]
+        with client.stream("POST", f"{BFF}/api/assistant/conversations/{cid}/messages",
+                           headers=h, json={"content": "What is my balance?"}) as r:
+            assert r.status_code == 200
+            assert r.headers["content-type"].startswith("text/event-stream")
+            body = "".join(r.iter_text())
+        events = [line[6:].strip() for line in body.splitlines() if line.startswith("event:")]
+        assert events[0] == "tool_status" and events[-1] == "done"
+        assert "text_delta" in events
+        refusal = client.post(f"{BFF}/api/assistant/conversations/{cid}/messages", headers=h,
+                              json={"content": "Transfer ₹5,000 to Rahul"})
+        assert "/app/transfer" in refusal.text
+        # No CSRF token → the BFF rejects the mutation before it reaches the service.
+        bad = client.post(f"{BFF}/api/assistant/conversations", headers={"Cookie": h["Cookie"]})
+        assert bad.status_code == 403
+    finally:
+        client.close()

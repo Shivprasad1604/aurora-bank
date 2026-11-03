@@ -24,9 +24,15 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM base AS runtime
 # libgomp: OpenMP runtime required by LightGBM (risk_engine scoring).
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1     && rm -rf /var/lib/apt/lists/*
-RUN groupadd -g 10001 app && useradd -u 10001 -g app -m -s /usr/sbin/nologin app
+# /models: embedding-model cache volume, owned by the non-root user.
+RUN groupadd -g 10001 app && useradd -u 10001 -g app -m -s /usr/sbin/nologin app \
+    && mkdir -p /models && chown app:app /models
 WORKDIR /app
 COPY --from=build --chown=app:app /app /app
 COPY --chown=app:app data/categories.yaml data/categories.yaml
+# Assistant knowledge base, eval suites and product catalogue (intelligence).
+COPY --chown=app:app data/kb data/kb
+COPY --chown=app:app data/evals data/evals
+COPY --chown=app:app data/products data/products
 ENV PATH=/app/.venv/bin:$PATH
 USER app

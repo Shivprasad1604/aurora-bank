@@ -8,13 +8,15 @@ from __future__ import annotations
 import asyncio
 import socket
 import sys
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 
 import structlog
 from pbip_common.events import Streams
 from pbip_common.logging import configure_logging
 from pbip_common.outbox import OutboxRelay, run_relay_forever
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from payments_core import __version__
 from payments_core.bootstrap import Container, build_container
@@ -61,13 +63,28 @@ async def _every(seconds: float, name: str, job: Callable[[], Awaitable[object]]
         await asyncio.sleep(seconds)
 
 
-async def scheduler(c: Container) -> None:
-    """Periodic jobs guarded by a session-level advisory lock (one active scheduler)."""
-    async with c.engine.connect() as conn:
+@asynccontextmanager
+async def leader(engine: AsyncEngine, key: int, poll_s: float = 10.0) -> AsyncIterator[None]:
+    """Hold a session-level advisory lock for as long as the block runs.
+
+    The connection runs in AUTOCOMMIT: a session lock needs no transaction, and an open one
+    held for hours would pin the xmin horizon so autovacuum could not clean any table.
+    """
+    async with engine.connect() as raw:
+        conn = await raw.execution_options(isolation_level="AUTOCOMMIT")
         lock = text("SELECT pg_try_advisory_lock(:k)")
         # Polling a database lock held by another process; an asyncio.Event cannot observe it.
-        while not await conn.scalar(lock, {"k": SCHEDULER_LOCK}):  # noqa: ASYNC110
-            await asyncio.sleep(10)
+        while not await conn.scalar(lock, {"k": key}):  # noqa: ASYNC110
+            await asyncio.sleep(poll_s)
+        try:
+            yield
+        finally:
+            await conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": key})
+
+
+async def scheduler(c: Container) -> None:
+    """Periodic jobs guarded by a session-level advisory lock (one active scheduler)."""
+    async with leader(c.engine, SCHEDULER_LOCK):
         log.info("scheduler_leader_acquired")
         jobs = [
             _every(6 * 3600, "reconciliation", c.reconciliation.run),

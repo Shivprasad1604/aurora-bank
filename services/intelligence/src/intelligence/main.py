@@ -12,6 +12,7 @@ from sqlalchemy import text
 
 from intelligence import __version__
 from intelligence.api import routes
+from intelligence.assistant import api as assistant_api
 from intelligence.bootstrap import Container, build_container
 from intelligence.settings import get_settings
 
@@ -37,6 +38,7 @@ def build_app(container: Container | None = None) -> FastAPI:
         return bool(await state["c"].redis.ping())
 
     app = create_app("intelligence", __version__, {"db": _db, "redis": _redis}, lifespan=lifespan)
+    app.include_router(assistant_api.router)
     app.include_router(routes.router)
     return app
 

@@ -18,7 +18,7 @@ Clickstream contains only customers who consented to `ANALYTICS`, keyed by a pse
 | Recommendation CTR | CLICK ÷ IMPRESSION events, per product and per day. | `v_reco_performance_daily`, `recommendation_feedback` |
 | Recommendation conversion | APPLY ÷ IMPRESSION. | same |
 | Financial health score (per customer) | 0–100 = 40 × min(savings rate ÷ 20%, 1) + 30 × (1 − min(spend CV, 1)) + 30 × min(buffer months ÷ 6, 1). Savings rate = (median monthly income − average monthly spend) ÷ income over the last 3 months. Spend CV = coefficient of variation of monthly spend. Buffer months = current balance ÷ average monthly spend. | `behaviour_profiles` |
-| Assistant usage and satisfaction | Defined in Phase 7: conversations per active user, messages per conversation, 👍 ÷ (👍 + 👎). | `assistant.*` |
+| Assistant usage and satisfaction | Conversations started per IST day; turns = assistant messages; question category = first tool used (or refusal / general); tool usage = tool calls per tool; latency p50/p95 of full answers (ms); guardrail triggers = count per flag (pii_redacted_input, injection_blocked, money_movement, grounding_retry, grounding_fallback, pii_redacted_output, system_prompt_leak, tool_budget_exhausted); thumbs-up rate = UP ÷ (UP + DOWN) over rated answers. | `assistant.conversations`, `assistant.messages`, `assistant.feedback` |
 
 ## Segments
 

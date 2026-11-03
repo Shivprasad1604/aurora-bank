@@ -8,7 +8,7 @@ Streams with `FOR UPDATE SKIP LOCKED`, which lets several relay replicas run saf
 from __future__ import annotations
 
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -21,6 +21,7 @@ from sqlalchemy import (
     MetaData,
     String,
     Table,
+    delete,
     func,
     select,
     update,
@@ -39,6 +40,7 @@ OUTBOX_LAG = Gauge("outbox_lag_seconds", "Age of the oldest unpublished outbox r
 OUTBOX_PUBLISHED = Counter("outbox_published_total", "Outbox rows published", ["service"])
 
 STREAM_MAXLEN = 1_000_000
+PRUNE_AFTER = timedelta(hours=24)
 
 
 def outbox_table(metadata: MetaData, schema: str) -> Table:
@@ -174,6 +176,24 @@ class OutboxRelay:
         await self.update_gauges()
         return len(published)
 
+    async def prune(self, older_than: timedelta = PRUNE_AFTER, batch: int = 5000) -> int:
+        """Delete rows published more than `older_than` ago, in small batches.
+
+        Published rows have no further use (consumers read the stream); keeping them makes the
+        table and its vacuum work grow without bound.
+        """
+        t = self._t
+        cutoff = self._clock.now() - older_than
+        total = 0
+        while True:
+            async with self._sm() as session, session.begin():
+                ids = select(t.c.id).where(t.c.published_at < cutoff).limit(batch)
+                res = await session.execute(delete(t).where(t.c.id.in_(ids.scalar_subquery())))
+                n = int(getattr(res, "rowcount", 0) or 0)
+            total += n
+            if n < batch:
+                return total
+
     async def update_gauges(self) -> None:
         t = self._t
         async with self._sm() as session:
@@ -189,12 +209,23 @@ class OutboxRelay:
         OUTBOX_LAG.labels(self._service).set(lag)
 
 
-async def run_relay_forever(relay: OutboxRelay, idle_sleep: float = 0.2) -> None:
-    """Loop publishing batches; sleeps briefly only when idle."""
+async def run_relay_forever(
+    relay: OutboxRelay, idle_sleep: float = 0.2, prune_every_s: float = 600.0
+) -> None:
+    """Loop publishing batches; sleeps briefly only when idle; prunes published rows."""
     import asyncio
 
+    next_prune = time.monotonic()
     while True:
         started = time.monotonic()
+        if started >= next_prune:
+            next_prune = started + prune_every_s
+            try:
+                pruned = await relay.prune()
+                if pruned:
+                    log.info("outbox_pruned", rows=pruned)
+            except Exception:
+                log.exception("outbox_prune_error")
         try:
             n = await relay.run_once()
         except Exception:

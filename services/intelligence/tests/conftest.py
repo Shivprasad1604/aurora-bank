@@ -15,6 +15,8 @@ import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
+from intelligence.assistant.kb import HashingEmbedder
+from intelligence.assistant.providers import FakeProvider
 from intelligence.bootstrap import Container, build_container
 from intelligence.main import build_app
 from intelligence.seed import load
@@ -91,13 +93,80 @@ def issuer() -> TokenIssuer:
     return TokenIssuer()
 
 
-def make_container(urls: dict[str, str], issuer: TokenIssuer, redis: Any = None) -> Container:
-    return build_container(
-        IntelSettings(database_url=urls["app"], env="test", hmac_key=HMAC_KEY),  # type: ignore[arg-type]
+def make_container(
+    urls: dict[str, str], issuer: TokenIssuer, redis: Any = None, provider: Any = None
+) -> Container:
+    settings = IntelSettings(
+        database_url=urls["app"],
+        env="test",
+        hmac_key=HMAC_KEY,  # type: ignore[arg-type]
+        kb_dir=str(ROOT / "data/kb"),
+        evals_dir=str(ROOT / "data/evals"),
+    )
+    validator = issuer.validator()
+    holder: dict[str, Any] = {}
+    c = build_container(
+        settings,
         clock=FixedClock(NOW),
         redis=redis or fakeredis.aioredis.FakeRedis(),
-        validator=issuer.validator(),
+        validator=validator,
+        provider=provider or FakeProvider(),
+        embedder=HashingEmbedder(),
+        core=CoreStub(validator, holder),
     )
+    holder["store"] = c.store
+    return c
+
+
+class CoreStub:
+    """Stands in for payments_core's read API: resolves the customer from the bearer token and
+    returns only that customer's rows (other customers' data is unreachable)."""
+
+    def __init__(self, validator: Any, holder: dict[str, Any]) -> None:
+        self._validator = validator
+        self._holder = holder
+        self.calls: list[tuple[str, str]] = []
+        self.unavailable = False
+
+    async def _cid(self, token: str) -> Any:
+        if self.unavailable:
+            from intelligence.assistant.core_client import CoreUnavailable
+
+            raise CoreUnavailable("down")
+        sub = self._validator.validate(token).subject
+        async with self._holder["store"].unit() as tx:
+            row = await tx.customer_by_sub(sub)
+        assert row is not None
+        return row["customer_id"]
+
+    async def accounts(self, token: str) -> list[dict[str, Any]]:
+        from intelligence.assistant.evals import EvalCore
+
+        self.calls.append(("accounts", token))
+        return await EvalCore(
+            self._holder["store"], await self._cid(token), NOW.isoformat()
+        ).accounts(token)
+
+    async def transactions(
+        self, token: str, account_id: str, params: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        from intelligence.assistant.evals import EvalCore
+
+        core = EvalCore(self._holder["store"], await self._cid(token), NOW.isoformat())
+        return await core.transactions(token, account_id, params)
+
+    async def alerts(self, token: str) -> list[dict[str, Any]]:
+        from intelligence.assistant.evals import EvalCore
+
+        return await EvalCore(
+            self._holder["store"], await self._cid(token), NOW.isoformat()
+        ).alerts(token)
+
+    async def transfers(self, token: str, limit: int = 10) -> list[dict[str, Any]]:
+        from intelligence.assistant.evals import EvalCore
+
+        core = EvalCore(self._holder["store"], await self._cid(token), NOW.isoformat())
+        return await core.transfers(token, limit)
 
 
 @pytest.fixture(scope="session")
@@ -105,11 +174,25 @@ def nightly_done(pg_urls: dict[str, str], issuer: TokenIssuer) -> dict[str, Any]
     async def run() -> dict[str, Any]:
         c = make_container(pg_urls, issuer)
         try:
-            return await c.analytics.nightly()
+            out = await c.analytics.nightly()
+            out["kb"] = await c.reindex_kb()
+            return out
         finally:
             await c.close()
 
     return asyncio.run(run())
+
+
+@pytest.fixture
+def container_factory(
+    pg_urls: dict[str, str], issuer: TokenIssuer, nightly_done: dict[str, Any]
+) -> Any:
+    """Build a container with a custom provider (e.g. a SpyProvider)."""
+
+    def make(provider: Any = None) -> Container:
+        return make_container(pg_urls, issuer, provider=provider)
+
+    return make
 
 
 @pytest.fixture

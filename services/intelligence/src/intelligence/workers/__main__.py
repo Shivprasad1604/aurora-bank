@@ -56,6 +56,9 @@ async def run_jobs(c: Container) -> None:
     await asyncio.gather(
         _every(30, c.analytics.refresh_dirty, "refresh_dirty"),
         _every(3600, c.analytics.purge, "purge_withdrawn"),
+        _every(
+            6 * 3600, lambda: c.assistant_store.purge_expired(c.clock.now()), "assistant_retention"
+        ),
         _nightly(c),
     )
 

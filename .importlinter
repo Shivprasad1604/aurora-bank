@@ -76,3 +76,26 @@ forbidden_modules =
     asyncpg
     alembic
     sklearn
+
+[importlinter:contract:assistant-layers]
+name = assistant layers (api -> evals -> orchestrator -> tools -> adapters -> guard)
+type = layers
+layers =
+    intelligence.assistant.api | intelligence.assistant.__main__
+    intelligence.assistant.evals
+    intelligence.assistant.orchestrator
+    intelligence.assistant.tools
+    intelligence.assistant.providers | intelligence.assistant.kb | intelligence.assistant.store | intelligence.assistant.core_client
+    intelligence.assistant.guard
+
+[importlinter:contract:assistant-guard-pure]
+name = assistant guardrails are pure
+type = forbidden
+source_modules =
+    intelligence.assistant.guard
+forbidden_modules =
+    sqlalchemy
+    redis
+    httpx
+    fastapi
+    anthropic

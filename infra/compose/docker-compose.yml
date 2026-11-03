@@ -265,6 +265,13 @@ services:
       HMAC_KEY: ${PBIP_HMAC_KEY}
       MASTER_KEY_B64: ${PBIP_MASTER_KEY_B64}
       PAYMENTS_CORE_URL: http://payments-core:8001
+      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      LLM_MODEL: ${LLM_MODEL:-claude-opus-5-5}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      KB_EMBEDDER: minilm
+      KB_CACHE_DIR: /models
+    volumes: ["models:/models"]
     ports: ["8003:8003"]
     depends_on: &in-deps
       intelligence-migrate: {condition: service_completed_successfully}
@@ -285,5 +292,6 @@ services:
 
 volumes:
   pgdata:
+  models:
   redisdata:
   mlflowdata:

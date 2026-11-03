@@ -82,8 +82,9 @@ def test_scoring_p99_under_150ms_at_50_rps() -> None:
         capture_output=True,
         text=True,
         env=env,
-        check=True,
+        check=False,
     )
+    assert out.returncode == 0, out.stderr[-3000:]
     result = json.loads(out.stdout)
     sys.stdout.write(f"risk scoring at 50 req/s (in-network): {result}" + chr(10))
     assert result["errors"] == 0 and result["n"] >= 1000

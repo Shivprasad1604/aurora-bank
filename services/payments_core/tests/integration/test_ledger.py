@@ -56,6 +56,43 @@ async def test_post_moves_money_and_emits_events(container: Container, opener) -
     assert await relay.run_once() == 0  # nothing left
 
 
+async def test_relay_prunes_only_old_published_rows(container: Container, opener) -> None:
+    from datetime import timedelta
+
+    from sqlalchemy import func, select
+
+    a = await opener(1_000_00)
+    b = await opener(0)
+    relay = OutboxRelay(t.outbox, container.sessionmaker, container.redis, container.clock, "pc")
+    await relay.run_once()  # publish the opening events
+    async with container.uow() as tx:  # one more event that stays unpublished
+        await container.ledger.post(tx, transfer(a.ledger_account_id, b.ledger_account_id, 1_00))
+
+    async def counts() -> tuple[int, int]:
+        async with container.sessionmaker() as s:
+            pub = (
+                await s.execute(
+                    select(func.count())
+                    .select_from(t.outbox)
+                    .where(t.outbox.c.published_at.is_not(None))
+                )
+            ).scalar_one()
+            pending = (
+                await s.execute(
+                    select(func.count())
+                    .select_from(t.outbox)
+                    .where(t.outbox.c.published_at.is_(None))
+                )
+            ).scalar_one()
+        return int(pub), int(pending)
+
+    published, pending = await counts()
+    assert published >= 1 and pending == 2
+    assert await relay.prune() == 0  # within the 24 h retention window
+    assert await relay.prune(older_than=timedelta(seconds=-1), batch=1) == published
+    assert await counts() == (0, 2)  # unpublished rows are never pruned
+
+
 async def test_insufficient_funds_rolls_back(container: Container, opener) -> None:
     a = await opener(100)
     b = await opener(0)

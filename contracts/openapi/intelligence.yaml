@@ -4,8 +4,7 @@ info:
   version: 0.1.0
   description: |
     Consent, clickstream collection, behaviour profiles and segments, products, loans,
-    risk profiles, recommendations, analytics and the AI assistant. Phase 6 complete; the assistant is expanded in
-    Phase 7.
+    risk profiles, recommendations, analytics and the AI assistant (Phases 6 and 7).
 servers:
   - url: http://localhost:8003
 security:
@@ -255,10 +254,62 @@ paths:
             application/json:
               schema: {type: object}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/assistant/conversations:
+    post:
+      tags: [assistant]
+      operationId: startConversation
+      responses:
+        "201":
+          description: New conversation (retained for 90 days)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Conversation"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+    get:
+      tags: [assistant]
+      operationId: listConversations
+      responses:
+        "200":
+          description: The caller's conversations, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/Conversation"}}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/assistant/conversations/{conversation_id}:
+    parameters:
+      - {name: conversation_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [assistant]
+      operationId: getConversation
+      responses:
+        "200":
+          description: >-
+            Conversation with redacted messages (empty without ASSISTANT_HISTORY consent);
+            404 for other customers' conversations
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+    delete:
+      tags: [assistant]
+      operationId: deleteConversation
+      responses:
+        "204": {description: Deleted (content removed immediately)}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
   /v1/assistant/conversations/{conversation_id}/messages:
     post:
       tags: [assistant]
       operationId: postAssistantMessage
+      description: >-
+        One turn. Errors before the stream starts are problem+json (404, 422 for > 2,000
+        characters, 429 for 30 turns per conversation or 100 per day). The answer is verified
+        (grounding, PII, system-prompt leak) before it streams. Events: `tool_status`
+        {tool, status}, `text_delta` {text}, `done` {message_id, citations, tools}, or `error`
+        {code, detail}.
       parameters:
         - {name: conversation_id, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
@@ -273,13 +324,105 @@ paths:
                 content: {type: string, minLength: 1, maxLength: 2000}
       responses:
         "200":
-          description: SSE stream (text_delta, tool_status, done)
+          description: SSE stream (tool_status, text_delta, done | error)
           content:
             text/event-stream:
               schema: {type: string}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/assistant/messages/{message_id}/feedback:
+    post:
+      tags: [assistant]
+      operationId: assistantFeedback
+      parameters:
+        - {name: message_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [rating]
+              properties:
+                rating: {type: string, enum: [UP, DOWN]}
+                comment: {type: string, maxLength: 500}
+      responses:
+        "204": {description: Recorded (comment is PII-redacted)}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/assistant/evals/run:
+    post:
+      tags: [assistant]
+      operationId: runAssistantEvals
+      description: DATA_ANALYST or SERVICE. Runs the golden (50) and attack (20) suites.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                suite: {type: string, enum: [golden, attacks, all], default: all}
+      responses:
+        "200":
+          description: Metrics and pass/fail against the UC08-AC1/AC2 thresholds
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/assistant/kb/reindex:
+    post:
+      tags: [assistant]
+      operationId: reindexKnowledgeBase
+      description: SERVICE only. Re-embeds data/kb into pgvector.
+      responses:
+        "200":
+          description: Documents and chunks indexed
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/analytics/assistant:
+    get:
+      tags: [analytics]
+      operationId: assistantAnalytics
+      description: DATA_ANALYST or COMPLIANCE_OFFICER.
+      parameters:
+        - {name: days, in: query, schema: {type: integer, minimum: 1, maximum: 90, default: 30}}
+      responses:
+        "200":
+          description: >-
+            Conversations per day, question categories, tool usage, latency, guardrail
+            triggers, thumbs-up rate, latest eval runs
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/analytics/assistant/conversations:
+    get:
+      tags: [analytics]
+      operationId: assistantReview
+      description: Masked review (redacted text only, no customer identifiers).
+      parameters:
+        - {name: rating, in: query, schema: {type: string, enum: [UP, DOWN]}}
+      responses:
+        "200":
+          description: Recent assistant answers with their questions and feedback
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
 components:
   schemas:
+    Conversation:
+      type: object
+      required: [id, title]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        turns: {type: integer}
+        started_at: {type: string, format: date-time}
+        last_message_at: {type: string, format: date-time}
     Consents:
       type: object
       required: [notice_version, purposes, history]
