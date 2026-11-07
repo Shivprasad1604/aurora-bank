@@ -1,0 +1,74 @@
+# SPEC §21 alerts. Each links to its runbook (docs/ops/runbooks/<name>.md).
+groups:
+  - name: pbip
+    rules:
+      - alert: TransferErrorRateHigh
+        expr: |
+          sum(rate(http_requests_total{service="payments_core", route=~"/v1/transfers.*", status=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_requests_total{service="payments_core", route=~"/v1/transfers.*"}[5m])), 1e-9)
+            > 0.005
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: "Transfer API error rate above 0.5% for 10 minutes"
+          runbook_url: "docs/ops/runbooks/transfer-errors.md"
+      - alert: TransferConfirmSlow
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{
+            service="payments_core", route="/v1/transfers/{transfer_id}/confirm"}[5m]))) > 0.8
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: "Transfer confirm p95 above 800 ms for 10 minutes"
+          runbook_url: "docs/ops/runbooks/transfer-confirm-latency.md"
+      - alert: RiskFailsafeHigh
+        expr: |
+          sum(rate(risk_failsafe_decisions_total[5m]))
+            / clamp_min(sum(rate(risk_failsafe_decisions_total[5m])) + sum(rate(risk_band_total[5m])), 1e-9)
+            > 0.01
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: "More than 1% of risk decisions use the fail-safe policy"
+          runbook_url: "docs/ops/runbooks/risk-failsafe.md"
+      - alert: OutboxLagHigh
+        expr: max by (service) (outbox_lag_seconds) > 30
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "Outbox of {{ $labels.service }} is more than 30 s behind"
+          runbook_url: "docs/ops/runbooks/outbox-lag.md"
+      - alert: DeadLetterQueueNotEmpty
+        expr: sum by (stream, group) (increase(dlq_messages_total[1h])) > 0
+        labels: {severity: ticket}
+        annotations:
+          summary: "Messages dead-lettered on {{ $labels.stream }} / {{ $labels.group }}"
+          runbook_url: "docs/ops/runbooks/dlq.md"
+      - alert: ReconciliationBreak
+        expr: max(reconciliation_last_breaks) > 0
+        labels: {severity: page}
+        annotations:
+          summary: "The latest ledger reconciliation found breaks"
+          runbook_url: "docs/ops/runbooks/reconciliation-break.md"
+      - alert: FeatureDrift
+        expr: max(feature_psi) > 0.2 or max(score_psi) > 0.2
+        labels: {severity: ticket}
+        annotations:
+          summary: "Fraud model input or score drift: PSI above 0.2"
+          runbook_url: "docs/ops/runbooks/model-drift.md"
+      - alert: AssistantErrorRateHigh
+        expr: |
+          sum(rate(assistant_turns_total{outcome="error"}[10m]))
+            / clamp_min(sum(rate(assistant_turns_total[10m])), 1e-9) > 0.05
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: "More than 5% of assistant turns fail (LLM provider errors)"
+          runbook_url: "docs/ops/runbooks/assistant-errors.md"
+      - alert: ServiceDown
+        expr: up == 0
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "{{ $labels.instance }} ({{ $labels.component }}) is not answering scrapes"
+          runbook_url: "docs/ops/runbooks/service-down.md"

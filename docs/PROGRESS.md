@@ -349,3 +349,17 @@ Human instruction (2026-11-03): build all phases continuously; kickoff resolutio
   - If J3's payment is held, an analyst releases it through the API before the network reversal.
   - J4 targets its own transfer by id.
 - Lighthouse uses the desktop preset, because the web app is the desktop channel. Reports go to `apps/web/lighthouse-report/`, which is git-ignored.
+
+### Phase 9 — Hardening, deploy & docs (plan)
+
+Ordered so each step leaves the repo green; the steps marked **human** need resources only the human can provide.
+
+1. **Observability:** Prometheus multiprocess mode for gunicorn workers. Add the spec metrics that are still missing: `risk_score_latency_seconds`, `assistant_latency_seconds`, `recommendations_served_total`. Add an `obs` compose profile (Prometheus, Alertmanager, Grafana) with 5 provisioned dashboards. The 9 SPEC §21 alert rules each link to a runbook in `docs/ops/runbooks/`.
+2. **Performance:** k6 suites in `tests/load/*.js` (read APIs, transfers, risk, recommendations, collect, 200 concurrent sessions, 2-replica scaling), run with the `grafana/k6` image (`make load`). Results go to `docs/testing/performance-report.md`. Speed up `pbip-risk-seed` with Redis pipelining. Re-measure UC09-AC2.
+3. **Resilience:** `tests/resilience/` with scripted container stop/start: risk-engine outage (fail-safe, no data loss), Redis restart (consumers resume, outbox drains), mock-network timeouts.
+4. **Security:** `make security` (Semgrep, bandit, pip-audit, pnpm audit, gitleaks, Trivy, authz/IDOR suites) and a ZAP baseline against :8000. Fix every high/critical finding. Docs in `docs/security/`: threat model, ASVS checklist, LLM risks, authz matrix, regulatory alignment.
+5. **CI/CD:** extend `ci.yml` (JS gates, client-diff check, coverage gates, image scan, SBOM, e2e subset, ZAP), add `deploy.yml` (tag → SSH → pull → migrate → rolling up → smoke → rollback) and `nightly.yml`, plus pre-commit hooks.
+6. **Deployment:** `docker-compose.prod.yml` (signed GHCR images, resource limits, no dev tools), Caddy TLS, `infra/deploy/setup-vm.sh`, `backup.sh`/`restore.sh`, and a restore drill run locally and timed. **Human:** a VM, a DNS name and a GitHub remote are needed for the deployed URL, GHCR push and cosign signing.
+7. **Demo:** `make demo-reset | demo-ato | demo-scam`, `docs/demo-script.md`.
+8. **Docs (SPEC §25):** README quick start, HLD (C4 in Mermaid), LLD per service, sequence diagrams, state machines, ER and data dictionary, event catalogue, Redoc HTML, the remaining ADRs, operational guides and user manuals with Playwright screenshots.
+9. **Final checklist (SPEC §28):** coverage thresholds, reconciliation and audit-chain verification on the full dataset, fresh-clone run.

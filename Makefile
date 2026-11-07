@@ -13,7 +13,7 @@ COMPOSE := docker compose -f $(COMPOSE_FILE) --env-file $(ENV_FILE)
 PY_PACKAGES := -p pbip_common -p pbip_features -p pbip_generator -p payments_core -p bff -p risk_engine -p intelligence -p fraud -p segmentation -p recommendations
 
 .PHONY: help env up up-infra up-all down logs ps lint fmt typecheck test test-live test-cov seed \
-        gen-data gen-data-small fixtures clean eval-reco train-segments train-fraud ac-report index-kb eval-assistant \n        gen-client e2e lighthouse
+        gen-data gen-data-small fixtures clean eval-reco train-segments train-fraud ac-report index-kb eval-assistant \n        gen-client e2e lighthouse obs-check dashboards load load-prepare resilience
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-18s %s\n",$$1,$$2}'
@@ -100,6 +100,32 @@ e2e: ## Playwright journeys + every-page axe scan + dashboard-vs-SQL (needs make
 
 lighthouse: ## Lighthouse gate: performance >= 85, accessibility >= 95, LCP < 2 s (run make e2e first)
 	$(PNPM) --filter @aurora/web exec node scripts/lighthouse.mjs
+
+PROMTOOL = docker run --rm -v "$(CURDIR)/infra/observability:/etc/prometheus" -w /etc/prometheus 	--entrypoint promtool prom/prometheus:v3.1.0
+
+obs-check: ## Validate Prometheus config and run the alert-rule unit tests (promtool)
+	MSYS_NO_PATHCONV=1 $(PROMTOOL) check config prometheus.yml
+	MSYS_NO_PATHCONV=1 $(PROMTOOL) test rules alert-rules.test.yml
+
+dashboards: ## Regenerate the provisioned Grafana dashboards from tools/gen_dashboards.py
+	$(UV) run python tools/gen_dashboards.py
+
+K6 = docker run --rm -i --network pbip_default -v "$(CURDIR)/tests/load:/scripts" 	-v "$(CURDIR)/tests/load/results:/results" -w /scripts grafana/k6:0.57.0 run --quiet
+
+load-prepare: ## Sign in 200 seeded customers for k6 (writes git-ignored session files)
+	$(UV) run python tests/load/prepare.py --users 200
+
+load: load-prepare ## k6 suites for SPEC §20 (needs make up + make seed); results in tests/load/results
+	@mkdir -p tests/load/results
+	-MSYS_NO_PATHCONV=1 $(K6) risk.js
+	-MSYS_NO_PATHCONV=1 $(K6) read_apis.js
+	-MSYS_NO_PATHCONV=1 $(K6) collect.js
+	-MSYS_NO_PATHCONV=1 $(K6) transfers.js
+	-MSYS_NO_PATHCONV=1 $(K6) concurrency.js
+	@rm -f tests/load/.sessions.json tests/load/.risk.json
+
+resilience: ## Scripted container stop/start: risk outage, Redis restart, network timeouts
+	$(UV) run pytest tests/resilience -m live -p no:cacheprovider -v
 
 ac-report: ## AC traceability: docs/testing/ac-traceability.md + PROGRESS table (fails on gaps)
 	$(UV) run python tools/ac_report.py --check

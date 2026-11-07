@@ -46,7 +46,7 @@ from payments_core.domain.shared.tx import Tx, UnitOfWork
 log = structlog.get_logger(__name__)
 SLA_BREACHES = Counter("sla_breaches_total", "Alert SLA breaches", ["kind", "priority"])
 ALERTS_RAISED = Counter("alerts_raised_total", "Fraud alerts raised", ["priority"])
-ALERTS_OPEN = Gauge("alerts_open", "Open alerts", ["priority"])
+ALERTS_OPEN = Gauge("alerts_open", "Open alerts", ["priority"], multiprocess_mode="livemax")
 ANALYSTS = (Role.FRAUD_ANALYST, Role.FRAUD_SUPERVISOR)
 READERS = (Role.FRAUD_ANALYST, Role.FRAUD_SUPERVISOR, Role.COMPLIANCE_OFFICER)
 ACTIONS = {"RELEASE_PAYMENT", "REJECT_PAYMENT", "BLOCK_PAYEE", "FREEZE", "UNFREEZE", "REIMBURSE"}

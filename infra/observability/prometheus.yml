@@ -1,0 +1,30 @@
+# Scrapes every HTTP service (gunicorn multiprocess aggregate) and every background worker (:9100).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files: [/etc/prometheus/alert-rules.yml]
+
+alerting:
+  alertmanagers:
+    - static_configs: [{targets: ["alertmanager:9093"]}]
+
+scrape_configs:
+  - job_name: services
+    static_configs:
+      - targets: ["payments-core:8001"]
+        labels: {component: payments_core}
+      - targets: ["risk-engine:8002"]
+        labels: {component: risk_engine}
+      - targets: ["intelligence:8003"]
+        labels: {component: intelligence}
+      - targets: ["bff:8080"]
+        labels: {component: bff}
+  - job_name: workers
+    static_configs:
+      - targets: ["payments-worker:9100"]
+        labels: {component: payments_core}
+      - targets: ["risk-worker:9100"]
+        labels: {component: risk_engine}
+      - targets: ["intel-worker:9100"]
+        labels: {component: intelligence}

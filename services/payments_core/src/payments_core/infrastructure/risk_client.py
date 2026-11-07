@@ -20,7 +20,9 @@ from payments_core.domain.risk import RiskBand, RiskDecision, RiskRequest, fails
 
 log = structlog.get_logger(__name__)
 FAILSAFE = Counter("risk_failsafe_decisions_total", "Fail-safe risk decisions", ["reason"])
-BREAKER_STATE = Gauge("risk_circuit_open", "1 when the risk-engine circuit is open")
+BREAKER_STATE = Gauge(
+    "risk_circuit_open", "1 when the risk-engine circuit is open", multiprocess_mode="livemax"
+)
 
 
 class CircuitBreaker:

@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 import structlog
 from pbip_common.events import Streams
 from pbip_common.logging import configure_logging
+from pbip_common.metrics import start_worker_metrics
 from pbip_common.outbox import OutboxRelay, run_relay_forever
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -109,6 +110,7 @@ COMMANDS: dict[str, Callable[[Container], Awaitable[None]]] = {
 async def main(command: str) -> None:
     settings = get_settings()
     configure_logging(f"payments_core-{command}", __version__, settings.log_level)
+    start_worker_metrics()
     c = build_container(settings)
     try:
         if command == "all":

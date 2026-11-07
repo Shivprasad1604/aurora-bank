@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 import structlog
 from pbip_common.logging import configure_logging
+from pbip_common.metrics import start_worker_metrics
 from pbip_common.outbox import OutboxRelay, run_relay_forever
 
 from intelligence import __version__
@@ -65,6 +66,7 @@ async def run_jobs(c: Container) -> None:
 
 async def main(cmd: str) -> None:
     configure_logging(f"intelligence-{cmd}", __version__, get_settings().log_level)
+    start_worker_metrics()
     c = build_container(get_settings())
     try:
         if cmd == "nightly":  # one-off run (make seed, demos)

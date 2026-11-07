@@ -46,7 +46,7 @@ DIRTY_KEY = "intel:dirty"
 FEEDBACK_TYPES = ("IMPRESSION", "CLICK", "DISMISS", "APPLY")
 
 COLLECTED = Counter("intel_collect_events_total", "Clickstream events", ["outcome"])
-RECO_SERVED = Counter("intel_recommendations_served_total", "Recommendation responses", ["source"])
+RECO_SERVED = Counter("recommendations_served_total", "Recommendation responses", ["source"])
 RECO_LATENCY = Histogram("intel_recommendations_compute_seconds", "Recommendation compute time")
 
 

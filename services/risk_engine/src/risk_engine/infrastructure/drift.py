@@ -15,8 +15,13 @@ from prometheus_client import Gauge
 from risk_engine.infrastructure.governance_repository import SqlGovernanceStore
 from risk_engine.infrastructure.models import FraudModel, columns, encode
 
-FEATURE_PSI = Gauge("feature_psi", "Population stability index vs training", ["feature"])
-SCORE_PSI = Gauge("score_psi", "PSI of the ML score vs training")
+FEATURE_PSI = Gauge(
+    "feature_psi",
+    "Population stability index vs training",
+    ["feature"],
+    multiprocess_mode="livemax",
+)
+SCORE_PSI = Gauge("score_psi", "PSI of the ML score vs training", multiprocess_mode="livemax")
 PSI_ALERT = 0.2
 EPS = 1e-4
 

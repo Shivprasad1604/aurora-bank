@@ -25,7 +25,12 @@ log = structlog.get_logger(__name__)
 
 DLQ_MESSAGES = Counter("dlq_messages_total", "Messages moved to a DLQ", ["stream", "group"])
 CONSUMED = Counter("stream_messages_consumed_total", "Messages handled", ["stream", "group"])
-PENDING = Gauge("stream_pending_messages", "Pending messages per group", ["stream", "group"])
+PENDING = Gauge(
+    "stream_pending_messages",
+    "Pending messages per group",
+    ["stream", "group"],
+    multiprocess_mode="livemax",
+)
 
 
 async def mark_processed(

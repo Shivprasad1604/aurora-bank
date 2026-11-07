@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request, Response
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    CollectorRegistry,
+    Counter,
+    Histogram,
+    generate_latest,
+    multiprocess,
+    start_http_server,
+)
 from starlette.routing import Match
 
 HTTP_REQUESTS = Counter(
@@ -49,4 +58,28 @@ def install_metrics(app: FastAPI, service: str) -> None:
 
     @app.get("/metrics", include_in_schema=False)
     async def metrics() -> Response:
-        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+        return Response(metrics_payload(), media_type=CONTENT_TYPE_LATEST)
+
+
+def metrics_payload() -> bytes:
+    """Exposition for this process, or for every gunicorn worker in multiprocess mode.
+
+    Under gunicorn each request lands on one of several workers; without aggregation a scrape
+    would see only that worker's counters. `PROMETHEUS_MULTIPROC_DIR` (a per-container tmpfs)
+    switches prometheus_client to shared files that this collector merges.
+    """
+    if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
+        registry = CollectorRegistry()
+        multiprocess.MultiProcessCollector(registry)  # type: ignore[no-untyped-call]
+        return generate_latest(registry)
+    return generate_latest()
+
+
+def start_worker_metrics() -> None:
+    """Serve `/metrics` from a background worker process (outbox relay, consumers, jobs).
+
+    Port from `WORKER_METRICS_PORT` (default 9100); `0` disables it (tests, one-off commands).
+    """
+    port = int(os.environ.get("WORKER_METRICS_PORT", "9100"))
+    if port:
+        start_http_server(port)

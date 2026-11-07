@@ -17,7 +17,11 @@ from payments_core.domain.shared.tx import Tx, UnitOfWork
 
 log = structlog.get_logger(__name__)
 BREAKS = Counter("reconciliation_breaks_total", "Reconciliation breaks found")
-LAST_BREAKS = Gauge("reconciliation_last_breaks", "Breaks found by the latest reconciliation run")
+LAST_BREAKS = Gauge(
+    "reconciliation_last_breaks",
+    "Breaks found by the latest reconciliation run",
+    multiprocess_mode="livemax",
+)
 
 __all__ = ["ReconciliationReport", "ReconciliationService", "RunResult"]
 

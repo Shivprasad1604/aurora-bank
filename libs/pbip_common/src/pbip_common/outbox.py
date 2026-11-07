@@ -35,8 +35,15 @@ from pbip_common.events import EventEnvelope, Subject
 
 log = structlog.get_logger(__name__)
 
-OUTBOX_PENDING = Gauge("outbox_pending_total", "Unpublished outbox rows", ["service"])
-OUTBOX_LAG = Gauge("outbox_lag_seconds", "Age of the oldest unpublished outbox row", ["service"])
+OUTBOX_PENDING = Gauge(
+    "outbox_pending_total", "Unpublished outbox rows", ["service"], multiprocess_mode="livemax"
+)
+OUTBOX_LAG = Gauge(
+    "outbox_lag_seconds",
+    "Age of the oldest unpublished outbox row",
+    ["service"],
+    multiprocess_mode="livemax",
+)
 OUTBOX_PUBLISHED = Counter("outbox_published_total", "Outbox rows published", ["service"])
 
 STREAM_MAXLEN = 1_000_000

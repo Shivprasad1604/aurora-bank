@@ -38,3 +38,6 @@ apps/web/playwright-report/
 apps/web/dist/
 node_modules/
 lighthouse-report
+tests/load/.sessions.json
+tests/load/.risk.json
+tests/load/results/

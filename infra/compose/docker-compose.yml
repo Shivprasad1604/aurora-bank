@@ -113,7 +113,7 @@ services:
     image: pbip/payments-core:dev
     pull_policy: never
     profiles: ["core"]
-    command: ["gunicorn", "payments_core.main:app", "-k", "uvicorn.workers.UvicornWorker",
+    command: ["gunicorn", "payments_core.main:app", "-c", "python:pbip_common.gunicorn_conf", "-k", "uvicorn.workers.UvicornWorker",
               "-b", "0.0.0.0:8001", "-w", "2", "--graceful-timeout", "20", "--access-logfile", "-"]
     environment: &pc-env
       ENV: ${ENV:-dev}
@@ -159,7 +159,7 @@ services:
       dockerfile: infra/docker/python.Dockerfile
       args: {PACKAGE: bff}
     profiles: ["core"]
-    command: ["gunicorn", "bff.main:app", "-k", "uvicorn.workers.UvicornWorker", "-b", "0.0.0.0:8080",
+    command: ["gunicorn", "bff.main:app", "-c", "python:pbip_common.gunicorn_conf", "-k", "uvicorn.workers.UvicornWorker", "-b", "0.0.0.0:8080",
               "-w", "2", "--graceful-timeout", "20", "--access-logfile", "-"]
     environment: &bff-env
       ENV: ${ENV:-dev}
@@ -215,7 +215,7 @@ services:
     image: pbip/risk-engine:dev
     pull_policy: never
     profiles: ["core"]
-    command: ["gunicorn", "risk_engine.main:app", "-k", "uvicorn.workers.UvicornWorker",
+    command: ["gunicorn", "risk_engine.main:app", "-c", "python:pbip_common.gunicorn_conf", "-k", "uvicorn.workers.UvicornWorker",
               "-b", "0.0.0.0:8002", "-w", "2", "--graceful-timeout", "20"]
     environment: &re-env
       ENV: ${ENV:-dev}
@@ -262,7 +262,7 @@ services:
     image: pbip/intelligence:dev
     pull_policy: never
     profiles: ["core"]
-    command: ["gunicorn", "intelligence.main:app", "-k", "uvicorn.workers.UvicornWorker",
+    command: ["gunicorn", "intelligence.main:app", "-c", "python:pbip_common.gunicorn_conf", "-k", "uvicorn.workers.UvicornWorker",
               "-b", "0.0.0.0:8003", "-w", "2", "--graceful-timeout", "20"]
     environment: &in-env
       ENV: ${ENV:-dev}
@@ -317,8 +317,49 @@ services:
       retries: 6
     restart: unless-stopped
 
+  # --- obs profile: metrics, alerts and dashboards (make up-all) -------------------------------
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    profiles: ["obs"]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=21d",
+              "--web.enable-lifecycle"]
+    volumes:
+      - ../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../observability/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
+      - promdata:/prometheus
+    ports: ["9090:9090"]
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.0
+    profiles: ["obs"]
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml"]
+    volumes:
+      - ../observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports: ["9093:9093"]
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    profiles: ["obs"]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me-grafana}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/platform-overview.json
+    volumes:
+      - ../observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports: ["3000:3000"]
+    depends_on: [prometheus]
+    restart: unless-stopped
+
 volumes:
   pgdata:
   models:
   redisdata:
   mlflowdata:
+  promdata:
+  grafanadata:

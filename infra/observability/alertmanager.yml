@@ -1,0 +1,15 @@
+# Local/demo routing: every alert goes to Mailpit (http://localhost:8025). On the VM, replace the
+# receiver with the on-call channel (see docs/ops/deployment.md).
+route:
+  receiver: ops-mail
+  group_by: [alertname]
+  group_wait: 30s
+  repeat_interval: 4h
+receivers:
+  - name: ops-mail
+    email_configs:
+      - to: aurora-ops@example.test
+        from: alertmanager@aurora.example.test
+        smarthost: mailpit:1025
+        require_tls: false
+        send_resolved: true
