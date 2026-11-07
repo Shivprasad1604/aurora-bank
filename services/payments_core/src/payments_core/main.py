@@ -38,6 +38,7 @@ def build_app(container: Container | None = None) -> FastAPI:
 
     app = create_app("payments_core", __version__, {"db": _db, "redis": _redis}, lifespan=lifespan)
     app.include_router(accounts.router)
+    app.include_router(accounts.internal)
     app.include_router(ops_audit.router)
     app.include_router(payments.router)
     app.include_router(fraud_ops.router)

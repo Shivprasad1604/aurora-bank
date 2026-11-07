@@ -25,6 +25,7 @@ services:
     healthcheck:
       <<: *hc
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+    restart: unless-stopped
 
   redis:
     image: redis:7.4-alpine
@@ -35,6 +36,7 @@ services:
     healthcheck:
       <<: *hc
       test: ["CMD", "redis-cli", "ping"]
+    restart: unless-stopped
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.0.7
@@ -63,6 +65,7 @@ services:
       <<: *hc
       retries: 60
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+    restart: unless-stopped
 
   mailpit:
     image: axllent/mailpit:v1.21
@@ -71,6 +74,7 @@ services:
     healthcheck:
       <<: *hc
       test: ["CMD", "/mailpit", "readyz"]
+    restart: unless-stopped
 
   mlflow:
     image: ghcr.io/mlflow/mlflow:v2.17.2
@@ -90,6 +94,8 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:5000/health')"]
 
   # ---------------------------------------------------------------- application services
+    restart: unless-stopped
+
   payments-core-migrate:
     image: pbip/payments-core:dev
     build: &pc-build
@@ -135,6 +141,7 @@ services:
     healthcheck: &py-hc
       <<: *hc
       test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8001/health/ready').status==200 else 1)"]
+    restart: unless-stopped
 
   payments-worker:
     image: pbip/payments-core:dev
@@ -157,7 +164,7 @@ services:
     environment: &bff-env
       ENV: ${ENV:-dev}
       REDIS_URL: redis://redis:6379/0
-      PUBLIC_BASE_URL: ${BFF_PUBLIC_BASE_URL:-http://localhost:8080}
+      PUBLIC_BASE_URL: ${BFF_PUBLIC_BASE_URL:-http://localhost:8000}
       COOKIE_SECURE: "true"
       CLIENT_SECRET: ${AURORA_BFF_CLIENT_SECRET:-change-me-bff-secret}
       OIDC_ISSUER: ${OIDC_PUBLIC_ISSUER:-http://localhost:8081/realms/aurora}
@@ -178,6 +185,7 @@ services:
     healthcheck:
       <<: *hc
       test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health/ready').status==200 else 1)"]
+    restart: unless-stopped
 
   bff-events:
     image: pbip/bff:dev
@@ -225,6 +233,7 @@ services:
     healthcheck:
       <<: *hc
       test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8002/health/ready').status==200 else 1)"]
+    restart: unless-stopped
 
   risk-worker:
     image: pbip/risk-engine:dev
@@ -280,6 +289,7 @@ services:
     healthcheck:
       <<: *hc
       test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8003/health/ready').status==200 else 1)"]
+    restart: unless-stopped
 
   intel-worker:
     image: pbip/intelligence:dev
@@ -288,6 +298,23 @@ services:
     command: ["python", "-m", "intelligence.workers", "all"]
     environment: *in-env
     depends_on: *in-deps
+    restart: unless-stopped
+
+  web:
+    image: pbip/web:dev
+    build:
+      context: ../..
+      dockerfile: infra/docker/web.Dockerfile
+      args: {VITE_ENV: "${VITE_ENV:-dev}"}
+    profiles: ["core"]
+    ports: ["8000:8000"]
+    depends_on:
+      bff: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
     restart: unless-stopped
 
 volumes:

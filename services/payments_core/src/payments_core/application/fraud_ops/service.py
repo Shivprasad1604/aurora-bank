@@ -398,6 +398,8 @@ class FraudOpsService:
                         else "—",
                         "reasons": [r.get("text") for r in a["reasons"]][:3],
                         "sla_state": _sla_state(a, tx.clock.now()),
+                        # Money crosses the API as integer minor units plus currency.
+                        "amount": {"amount_minor": int(a["amount_minor"]), "currency": "INR"},
                     }
                 )
             return out
@@ -596,7 +598,10 @@ class FraudOpsService:
         repo = self.repo(tx)
         now = tx.clock.now()
         if action in ("RELEASE_PAYMENT", "REJECT_PAYMENT", "BLOCK_PAYEE"):
-            tid = UUID(str(params.get("transfer_id")))
+            try:
+                tid = UUID(str(params.get("transfer_id")))
+            except ValueError:
+                raise ValidationFailed("params.transfer_id must be a transfer id") from None
             t = await self._transfers.repo(tx).get(tid)
             if t is None or t["customer_id"] != case["customer_id"]:
                 raise NotFound("transfer not found for this case")

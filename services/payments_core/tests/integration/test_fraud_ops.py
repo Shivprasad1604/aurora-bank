@@ -376,3 +376,40 @@ async def test_duplicate_source_event_creates_one_alert(container) -> None:
         )
     async with container.engine.connect() as conn:
         assert await conn.scalar(text("SELECT count(*) FROM fraud_ops.alerts")) == 1
+
+
+async def test_queue_items_carry_money_objects(client, container, opener, issuer, risk) -> None:
+    """The staff queue renders amounts from `{amount_minor, currency}` (contract QueueItem)."""
+    await held_transfer(client, container, opener, issuer, risk, 650)
+    items = (
+        await client.get("/v1/ops/alerts", headers=staff(issuer, SAM, "FRAUD_SUPERVISOR"))
+    ).json()["items"]
+    assert items
+    for a in items:
+        assert set(a["amount"]) == {"amount_minor", "currency"}
+        assert isinstance(a["amount"]["amount_minor"], int) and a["amount"]["currency"] == "INR"
+        assert a["sla_state"] in ("GREEN", "AMBER", "BREACHED")
+
+
+async def test_payment_action_without_transfer_id_is_a_problem_not_a_500(
+    client, container, opener, issuer, risk
+) -> None:
+    w = await held_transfer(client, container, opener, issuer, risk, 650)
+    ana = staff(issuer, ANA, "FRAUD_ANALYST")
+    case_id = (await client.post(f"/v1/ops/alerts/{w['alert']['id']}/assign", headers=ana)).json()[
+        "case_id"
+    ]
+    for params in ({}, {"transfer_id": "not-a-uuid"}):
+        r = await client.post(
+            f"/v1/ops/cases/{case_id}/actions",
+            headers={**ana, **idem()},
+            json={"action": "RELEASE_PAYMENT", "params": params},
+        )
+        assert r.status_code == 422, r.text
+        assert r.headers["content-type"].startswith("application/problem+json")
+    released = await client.post(
+        f"/v1/ops/cases/{case_id}/actions",
+        headers={**ana, **idem()},
+        json={"action": "RELEASE_PAYMENT", "params": {"transfer_id": w["transfer"]["id"]}},
+    )
+    assert released.json()["status"] == "EXECUTED", released.text

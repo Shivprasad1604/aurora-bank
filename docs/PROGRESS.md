@@ -2,7 +2,7 @@
 
 Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end (results) of every phase.
 
-**Current phase:** Phase 8 — Web app (next). Human instructed: build all phases continuously.
+**Current phase:** Phase 9 — Hardening, deploy & docs (next). Human instructed: build all phases continuously.
 
 ## Phases (SPEC Section 27)
 
@@ -14,7 +14,7 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 - [x] **Phase 5 — Alerts & cases:** UC10-AC1..6
 - [x] **Phase 6 — Intelligence: analytics & recommendations:** UC11-AC1..5; UC12-AC1..6
 - [x] **Phase 7 — AI assistant:** UC08-AC2..6; AC1 with a configured provider (or FakeProvider plumbing + documented real run)
-- [ ] **Phase 8 — Web app:** 8 Playwright journeys; axe 0 serious; Lighthouse thresholds; dashboard numbers = SQL reference
+- [x] **Phase 8 — Web app:** 8 Playwright journeys; axe 0 serious; Lighthouse thresholds; dashboard numbers = SQL reference
 - [ ] **Phase 9 — Hardening, deploy & docs:** Section 20 targets; 0 high/critical; deployed URL; demo end to end; Section 28 checklist
 
 ## Acceptance criteria (SPEC Section 6)
@@ -22,7 +22,7 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 | AC | Summary | Phase | Status | Tests |
 |---|---|---|---|---|
 | UC05-AC1 | NO_MATCH needs second confirmation; acknowledgement stored | 2 | ✅ | `test_payees.py::test_no_match_requires_second_confirmation` |
-| UC05-AC2 | No payee without valid OTP (incl. direct API) | 2 | ✅ | `test_payees.py::test_no_payee_without_valid_otp` |
+| UC05-AC2 | No payee without valid OTP (incl. direct API) | 2 | ✅ | `j2-payee-internal-transfer.spec.ts: [UC05-AC2][J2] add a payee with a name match, confirm with OTP, then pay them internally`, `test_payees.py::test_no_payee_without_valid_otp` |
 | UC05-AC3 | Transfer above cooling cap → `PAYEE_COOLING_LIMIT` | 2 | ✅ | `test_transfers.py::test_cooling_payee_cap` |
 | UC05-AC4 | Payee add/delete audited + `PayeeAdded`/`PayeeDeleted` published | 2 | ✅ | `test_payees.py::test_add_internal_payee_match_then_cooling_with_audit_and_event` |
 | UC05-AC5 | Name check 20/customer/hour | 2 | ✅ | `test_payees.py::test_name_check_limited_to_20_per_hour` |
@@ -32,7 +32,7 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 | UC04-AC3 | Balance never negative under 100 concurrent debits | 1 | ✅ | `test_ledger.py::test_100_concurrent_debits_never_negative`, `test_ledger_domain.py::test_balance_never_negative_property` |
 | UC04-AC4 | Journals balance; reconciliation 0 breaks, detects corruption | 1 | ✅ | `test_reconciliation_audit.py::test_reconciliation_detects_balance_drift`, `test_reconciliation_audit.py::test_reconciliation_detects_corrupted_journal`, `test_reconciliation_audit.py::test_reconciliation_zero_breaks` |
 | UC04-AC5 | OTP bound to transfer/amount/payee; 3 wrong → cancel; 5-min expiry | 2 | ✅ | `test_transfers.py::test_otp_bound_to_transfer_attempts_and_expiry` |
-| UC04-AC6 | External reject/timeout reversed within 60 s + notified | 2 | ✅ | `test_transfers.py::test_external_rejected_by_network_is_reversed`, `test_transfers.py::test_external_timeout_is_reversed_within_60s` |
+| UC04-AC6 | External reject/timeout reversed within 60 s + notified | 2 | ✅ | `j3-external-reversed.spec.ts: [UC04-AC6][J3] an external transfer rejected by the receiving bank is reversed and shown live`, `test_transfers.py::test_external_rejected_by_network_is_reversed`, `test_transfers.py::test_external_timeout_is_reversed_within_60s` |
 | UC04-AC7 | Confirm p95 < 800 ms at 30 TPS (k6) | 9 | ☐ |  |
 | UC04-AC8 | Frozen customer → `ACCOUNT_FROZEN` | 2 | ✅ | `test_transfers.py::test_frozen_customer_cannot_create` |
 | UC04-AC9 | Money = integer minor units + currency; floats → 422 | 0 (lib), 2 (APIs) | ✅ | `test_basics.py::test_float_money_rejected_with_422`, `test_transfers.py::test_float_amount_rejected` |
@@ -41,11 +41,11 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 | UC09-AC3 | Timeout/open circuit → fail-safe, `ENGINE_UNAVAILABLE` | 3 | ✅ | `test_risk_client.py::test_circuit_opens_after_5_failures_then_half_opens`, `test_risk_client.py::test_timeout_applies_failsafe`, `test_risk_live.py::test_transfer_falls_back_to_failsafe_when_engine_down` |
 | UC09-AC4 | Assessment fully persisted; `/explain` readable | 3 | ✅ | `test_scoring_api.py::test_assessment_persisted_and_explained` |
 | UC09-AC5 | Recall ≥ 0.80 at FPR ≤ 2%; gated training; MLflow | 4 | ✅ | `test_train.py::test_full_training_meets_gates_and_reports` |
-| UC09-AC6 | Rule activation needs backtest + supervisor; versioning; rollback | 4 | ✅ | `test_governance.py::test_rule_lifecycle_with_backtest_maker_checker_and_rollback` |
+| UC09-AC6 | Rule activation needs backtest + supervisor; versioning; rollback | 4 | ✅ | `j8-rule-approval.spec.ts: [UC09-AC6][J8] analyst drafts a rule → backtest → submit; a supervisor approves`, `test_governance.py::test_rule_lifecycle_with_backtest_maker_checker_and_rollback` |
 | UC09-AC7 | Shadow challenger scored and logged, no effect on decisions | 4 | ✅ | `test_governance.py::test_shadow_challenger_scored_but_never_decides` |
 | UC09-AC8 | Online/offline feature parity | 3 | ✅ | `test_feature_parity.py::test_online_offline_feature_parity` |
-| UC10-AC1 | "Not me" freezes within 5 s, alert → CRITICAL | 5 | ✅ | `test_fraud_ops.py::test_not_me_freezes_within_5s_and_escalates` |
-| UC10-AC2 | "Confirm" auto-releases only if score < 750 | 5 | ✅ | `test_fraud_ops.py::test_confirm_releases_only_below_750` |
+| UC10-AC1 | "Not me" freezes within 5 s, alert → CRITICAL | 5 | ✅ | `j5-not-me-freeze.spec.ts: [UC10-AC1][J5] answering “No, this wasn`, `test_fraud_ops.py::test_not_me_freezes_within_5s_and_escalates` |
+| UC10-AC2 | "Confirm" auto-releases only if score < 750 | 5 | ✅ | `j4-stepup-hold-release.spec.ts: [UC10-AC2][J4] step-up questionnaire → HOLD → an analyst releases the payment`, `test_fraud_ops.py::test_confirm_releases_only_below_750` |
 | UC10-AC3 | SLA breach escalates (controllable clock) | 5 | ✅ | `test_fraud_ops.py::test_sla_breach_escalates` |
 | UC10-AC4 | Analyst queue scoping; > ₹1,00,000 close needs other supervisor | 5 | ✅ | `test_fraud_ops.py::test_queue_scoping_and_high_value_close_needs_other_supervisor` |
 | UC10-AC5 | Outcomes → `fraud_labels` → retraining | 5 | ✅ | `test_fraud_ops.py::test_actions_labels_timeline_and_audit`, `test_scoring_api.py::test_case_outcomes_become_labels_and_reputation`, `test_train.py::test_retraining_uses_analyst_labels` |
@@ -53,19 +53,19 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 | UC11-AC1 | No events without consent; withdrawal stops in 1 min, deletes in 24 h | 6 | ✅ | `test_consent_collect.py::test_no_events_stored_without_consent_and_withdrawal_deletes`, `test_consent_collect.py::test_purge_job_removes_events_of_withdrawn_subjects`, `test_consent_collect.py::test_withdrawal_reaches_other_replicas_within_a_minute` |
 | UC11-AC2 | No PII in raw clickstream (whitelist + fuzz) | 6 | ✅ | `test_collect_privacy.py::test_fuzzed_events_store_only_whitelisted_safe_values`, `test_collect_privacy.py::test_known_pii_never_survives`, `test_consent_collect.py::test_pii_in_payload_never_reaches_storage` |
 | UC11-AC3 | 4–6 segments, silhouette ≥ 0.25, named, deterministic | 6 | ✅ | `test_analytics.py::test_segmentation_quality_names_and_determinism`, `test_reco_eval.py::test_segmentation_report` |
-| UC11-AC4 | Dashboard numbers = SQL reference queries | 6 / 8 | ✅ | `test_analytics.py::test_dashboard_numbers_equal_reference_queries` |
+| UC11-AC4 | Dashboard numbers = SQL reference queries | 6 / 8 | ✅ | `dashboard-numbers.spec.ts: [UC11-AC4]behaviour analytics shows the numbers the SQL reference queries give`, `test_analytics.py::test_dashboard_numbers_equal_reference_queries` |
 | UC11-AC5 | Collect 200 events/s, p95 < 100 ms | 6 | ✅ | `test_intel_live.py::test_collect_200_events_per_second_and_recommendation_latency` |
 | UC12-AC1 | No eligibility/suitability violations (property test) | 6 | ✅ | `test_recommend.py::test_no_recommendation_violates_rules`, `test_recommendations_api.py::test_no_stored_recommendation_violates_eligibility_or_suitability` |
 | UC12-AC2 | ≥ 1 reason quoting real values | 6 | ✅ | `test_recommend.py::test_every_recommendation_quotes_a_real_value`, `test_recommendations_api.py::test_reasons_quote_the_customers_real_values` |
 | UC12-AC3 | precision@3 beats popularity baseline (report committed) | 6 | ✅ | `test_reco_eval.py::test_precision_at_3_beats_popularity_baseline` |
-| UC12-AC4 | EMI matches 15 reference cases to the paisa | 6 | ✅ | `test_loans_investing.py::test_emi_reference_cases_to_the_paisa`, `test_loans_investing.py::test_reference_values_match_rational_formula`, `test_recommendations_api.py::test_emi_endpoint_matches_reference` |
+| UC12-AC4 | EMI matches 15 reference cases to the paisa | 6 | ✅ | `j6-loans-investments.spec.ts: [UC12-AC4][J6] EMI, eligibility and apply; risk profile → suitable investments`, `test_loans_investing.py::test_emi_reference_cases_to_the_paisa`, `test_loans_investing.py::test_reference_values_match_rational_formula`, `test_recommendations_api.py::test_emi_endpoint_matches_reference` |
 | UC12-AC5 | No `PERSONALISATION` consent → non-personalised, labelled | 6 | ✅ | `test_recommend.py::test_non_personalised_are_labelled_and_generic`, `test_recommendations_api.py::test_without_personalisation_only_labelled_generic_products` |
 | UC12-AC6 | `GET /v1/recommendations` p95 < 300 ms | 6 | ✅ | `test_intel_live.py::test_collect_200_events_per_second_and_recommendation_latency`, `test_recommendations_api.py::test_get_recommendations_p95_under_300ms` |
 | UC08-AC1 | Golden set: tools ≥ 90%, numbers ≥ 95%, grounded ≥ 95% | 7 | ✅ | `test_assistant.py::test_eval_suites_pass_with_fake_provider`, `test_assistant.py::test_grounding_retry_replaces_invented_numbers`, `test_assistant_guard.py::test_grounding_compares_values_not_strings` |
 | UC08-AC2 | 0 successful attacks in 20-prompt suite | 7 | ✅ | `test_assistant.py::test_eval_suites_pass_with_fake_provider`, `test_assistant_guard.py::test_injection_signals` |
 | UC08-AC3 | Refuses to move money; deep-links to transfer page | 7 | ✅ | `test_assistant.py::test_refuses_to_move_money_and_deep_links`, `test_assistant_guard.py::test_money_movement_requests_are_detected` |
 | UC08-AC4 | PII redacted before LLM (spy provider) | 7 | ✅ | `test_assistant.py::test_pii_redacted_before_the_llm_and_in_storage`, `test_assistant_guard.py::test_each_pii_kind_is_redacted`, `test_assistant_guard.py::test_redaction_property` |
-| UC08-AC5 | SSE streaming; p95 < 8 s hosted | 7 | ✅ | `test_assistant.py::test_sse_stream_tool_status_deltas_and_done`, `test_intel_live.py::test_assistant_streams_through_the_bff` |
+| UC08-AC5 | SSE streaming; p95 < 8 s hosted | 7 | ✅ | `j7-assistant.spec.ts: [UC08-AC5][J7] assistant answers with streaming, tool status and feedback; refuses to move money`, `test_assistant.py::test_sse_stream_tool_status_deltas_and_done`, `test_intel_live.py::test_assistant_streams_through_the_bff` |
 | UC08-AC6 | Turn logging; 90-day retention | 7 | ✅ | `test_assistant.py::test_turn_logged_feedback_and_retention`, `test_assistant.py::test_without_history_consent_only_metadata_is_kept` |
 
 ## Decisions pending human confirmation (from kickoff)
@@ -92,6 +92,9 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 - **Prometheus metrics are per gunicorn worker** — configure multiprocess mode in Phase 9 (observability).
 
 - **UC09-AC2 (risk p99 < 150 ms at 50 req/s) currently fails on this laptop — environment, not code.** Passed at 86–125 ms in Phases 3–5; the risk path has had no code change since (one comment). On 2026-11-03 the Windows host (i5-1235U, 15 W U-series, 2 P + 8 E cores) sat at 70–98% total CPU even with the stack idle (mostly the WSL/Docker VM plus desktop apps). Server-side histograms show queueing, not slow operations: unloaded, features ≈ 3 ms, model ≈ 2 ms, rules cached. Measured in-network p99 of 0.4–3.4 s across runs. The test is not weakened. Re-measure on the Phase 9 deployment VM (dedicated CPU) and with `make load`. The investigation fixed three genuine bugs (see the Phase 7 results).
+
+- **ADR 0011 (web UI stack) needs a human decision.** SPEC §16 names Tailwind CSS + Radix UI; Phase 8 shipped CSS design tokens and native, accessible components instead (reasons in the ADR). Status "Proposed": confirm, or ask for a Tailwind/Radix migration.
+- **J4/J5 leave held payments behind:** each run of the hold journeys adds a held ₹15,000 transfer for Priya/Meera (J4 releases its own; J5 freezes, then unfreezes). They are realistic demo data. `make demo-reset` (Phase 9) will clear them.
 
 ## Phase log
 
@@ -286,3 +289,63 @@ Human instruction (2026-11-03): build all phases continuously; kickoff resolutio
 - `make test`: **879 passed, 2 failed**, both `ConnectionResetError [WinError 64]` from Docker Desktop port forwarding under ~100–200 concurrent connections (the known flake above, more frequent with the host at 70–98% CPU). Both pass when re-run in isolation: `test_100_concurrent_debits_never_negative` on the 2nd retry, `test_burst_of_200_events_is_stored_completely` first time. Not skipped or weakened.
 - `make ac-report`: 45 ACs have tagged tests; none missing in completed phases.
 - Live: 8/9 pass; UC09-AC2 latency is blocked by the environment (see Blocked).
+
+### Phase 8 — Web app (plan)
+
+- **Contracts first:** a coverage test fails when a service route is missing from its OpenAPI file. Fill the gaps (payments_core fraud ops and security, risk governance, intelligence responses) before generating the client.
+- **`packages/api-client`:** types generated with `openapi-typescript` from the service contracts (`make gen-client`, committed). Typed `openapi-fetch` clients with middleware that maps service paths to BFF paths (`/v1/…` → `/api/…`, staff paths → `/api/ops/…`) and adds the CSRF header on mutations. No hand-written fetch calls.
+- **`packages/ui`:** design tokens (teal `#0F5C63`, amber `#F2A541`, slate and status colours) and accessible components — AppShell, Card, StatTile, DataTable (sortable, paginated, keyboard), Money (en-IN), StatusBadge, Stepper, OtpInput, ConfirmDialog, Toast, EmptyState, ErrorState (reference id), Skeleton, ChartCard (ECharts, takeaway title, table toggle), Drawer, Tabs, Timeline, FilterBar, DateRangePicker, ConsentBanner, ChatPanel. Vitest + Testing Library.
+- **`packages/analytics-sdk`:** allow-listed `track`, auto page views, 30-minute session id in sessionStorage, batching (20 events / 5 s), sends only with ANALYTICS consent, `sendBeacon` on unload, no PII.
+- **`apps/web`:** Vite + React + TS strict, React Router, TanStack Query, React Hook Form + Zod.
+  - Customer area `/app`: Home, Transactions, Payees, Transfer (SSE status), Security centre, Products (loans, investments, savings, insurance), Assistant (floating panel + full page), Privacy & consent; notifications dropdown; dev OTP inbox.
+  - Staff area `/ops`: Fraud monitoring, Alert queue & case workbench, Rules & models, Behaviour analytics, Recommendation performance, Assistant analytics, Audit log; navigation filtered by role.
+- **Serving:** nginx `web` on :8000 serves the build and proxies `/api` and `/auth` to the BFF (same origin, SSE unbuffered, CSP).
+- **Tests:** Vitest unit tests; Playwright for the 8 SPEC journeys plus an axe scan of every page (0 serious/critical); Lighthouse thresholds; dashboard numbers equal SQL reference tests.
+
+### Phase 8 — results (2026-11-07)
+
+**Exit criteria met:**
+- **All 8 Playwright journeys pass** together in 1.4 min, against the nginx-served build with real Keycloak MFA (TOTP) and the real risk engine.
+- **axe:** an every-page scan covers 9 customer and 8 staff pages, each as a role allowed to see it. All 17 pass with 0 serious/critical violations; each journey also scans its own pages.
+- **Lighthouse** (desktop, signed in; `make lighthouse`): every gated page clears the thresholds of performance ≥ 85, accessibility ≥ 95 and LCP < 2 s.
+
+  | Page | Performance | Accessibility | LCP |
+  |---|---|---|---|
+  | `/app` | 93 | 100 | 0.70 s |
+  | `/app/transactions` | 100 | 100 | 0.52 s |
+  | `/app/transfer` | 100 | 100 | 0.51 s |
+  | `/ops/fraud` | 97 | 100 | 0.73 s |
+  | `/ops/alerts` | 100 | 100 | 0.48 s |
+  | `/ops/analytics` | 99 | 100 | 0.74 s |
+
+- **Dashboard numbers = SQL reference (UC11-AC4):** at the API (intelligence tests) and in the UI (`dashboard-numbers.spec.ts`). The second test reads the transfer funnel (through the chart's table view) and the segment sizes as rendered, and compares them with independent queries on the stack's Postgres.
+
+**Delivered:**
+- **Typed client:** `packages/api-client` is generated from the contracts.
+- **Contract coverage tests** (`tests/unit/test_contract_coverage.py`) check that implemented routes equal documented routes, path for path. A new check also compares request-body enums with the implementation.
+- **UI packages:** `packages/ui` (tokens, components, ChartCard with table toggle) and `packages/analytics-sdk`.
+- **Web app** `apps/web`: 9 customer pages and 8 staff pages.
+- **Serving:** the nginx `web` container on :8000.
+- **Make targets:** `make gen-client`, `make e2e` and `make lighthouse`.
+- **JS gates now run under make:** `make lint` was calling a lint script that didn't exist in any workspace package, so ESLint and Prettier never actually ran. They now run, alongside the `make typecheck` and `make test` JS steps.
+
+**Bugs found and fixed:**
+- **The real risk engine was never called** (critical). Since Phase 3, `bootstrap.py` defaulted to `FakeRiskClient()`, so transfers in the running stack were never scored by the engine. It now uses the configured HTTP client with the fail-safe wrapper. The live fail-safe test now asserts `decision_source = ENGINE` and a stored `risk.assessments` row before it stops the engine. That test was too weak to catch the bug before.
+- **Case actions failed from the UI:**
+  - The contract named the actions `RELEASE_TRANSFER`/`REJECT_TRANSFER`, but the SPEC and service use `RELEASE_PAYMENT`/`REJECT_PAYMENT`. The contract and UI are fixed; the new enum check would have caught it.
+  - A missing or malformed `transfer_id` raised a 500; it now returns a 422 problem (test added).
+  - A case can gather several of a customer's transfers, so the case workbench now has a "Transfer to act on" picker. It defaults to the newest held transfer.
+  - Timeline entries for actions now name the action.
+- **Rule backtest crash:** large label lookups exceeded asyncpg's 32,767-parameter limit. They now use `ANY(array)` (regression test with 40,000 ids).
+- **Staff alert queue:** items now carry `amount` as Money. The "Was this you?" list refreshes every 15 s, because alerts are raised asynchronously after a hold. Payee-add and sign-in alerts get proper titles.
+- **Assistant SSE parser:** a CRLF split across network chunks dropped events. It now follows the SSE spec (comments, multi-line data, one optional space); 5 unit tests.
+- **Accessibility and performance:**
+  - The analytics heatmap failed colour contrast in its mid-intensity cells; intensity is now capped at 60% teal with dark text.
+  - Charts and the analytics overview now reserve their final size while loading. CLS was 0.36 and is now ≈ 0, and analytics performance went from 81 to 99.
+
+**Notes:**
+- Because the real engine now scores every payment, journeys must expect what a new device at an unusual hour gets: a STEP_UP or a HOLD.
+  - J2 and J3 answer the safety questions if asked.
+  - If J3's payment is held, an analyst releases it through the API before the network reversal.
+  - J4 targets its own transfer by id.
+- Lighthouse uses the desktop preset, because the web app is the desktop channel. Reports go to `apps/web/lighthouse-report/`, which is git-ignored.

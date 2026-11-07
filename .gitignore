@@ -29,3 +29,12 @@ ml/fraud/artifacts/
 mlruns/
 *.lgb
 *.joblib
+
+# Playwright
+apps/web/e2e/.fixtures.json
+apps/web/e2e/.auth/
+apps/web/test-results/
+apps/web/playwright-report/
+apps/web/dist/
+node_modules/
+lighthouse-report

@@ -251,3 +251,10 @@ async def test_promotion_requires_shadow_volume_and_approval(
     assert r.status_code == 409 and "1000 shadow scores" in r.json()["detail"]
     report = (await client.get("/v1/models", headers=h(issuer, ANA, "FRAUD_ANALYST"))).json()
     assert report["loaded"] == {"champion": "champ-v1", "challenger": "chall-v2"}
+
+
+async def test_labels_lookup_handles_more_ids_than_postgres_parameters(container) -> None:  # type: ignore[no-untyped-def]
+    """Backtests look up labels for every snapshot in 30 days; that can exceed 32,767 ids."""
+    ids = [f"t-{i}" for i in range(40_000)]
+    async with container.gov_store.unit() as tx:
+        assert await tx.labels(ids) == {}

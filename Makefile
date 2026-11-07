@@ -13,7 +13,7 @@ COMPOSE := docker compose -f $(COMPOSE_FILE) --env-file $(ENV_FILE)
 PY_PACKAGES := -p pbip_common -p pbip_features -p pbip_generator -p payments_core -p bff -p risk_engine -p intelligence -p fraud -p segmentation -p recommendations
 
 .PHONY: help env up up-infra up-all down logs ps lint fmt typecheck test test-live test-cov seed \
-        gen-data gen-data-small fixtures clean eval-reco train-segments train-fraud ac-report index-kb eval-assistant
+        gen-data gen-data-small fixtures clean eval-reco train-segments train-fraud ac-report index-kb eval-assistant \n        gen-client e2e lighthouse
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-18s %s\n",$$1,$$2}'
@@ -43,20 +43,20 @@ fmt: ## Auto-format Python
 	$(UV) run ruff format .
 	$(UV) run ruff check --fix .
 
-lint: ## ruff, import-linter, spectral (+ eslint/prettier once the web app exists)
+lint: ## ruff, import-linter, spectral, eslint, prettier
 	$(UV) run ruff check .
 	$(UV) run ruff format --check .
 	@if [ -f .importlinter ]; then $(UV) run lint-imports; fi
 	$(PNPM) exec spectral lint contracts/openapi/*.yaml --ruleset contracts/.spectral.yaml --fail-severity=error
-	@if [ -d apps/web/src ]; then $(PNPM) -r --if-present run lint; fi
+	$(PNPM) run lint
 
-typecheck: ## mypy --strict (+ tsc --noEmit once the web app exists)
+typecheck: ## mypy --strict, tsc --noEmit
 	$(UV) run mypy $(PY_PACKAGES)
-	@if [ -d apps/web/src ]; then $(PNPM) -r --if-present run typecheck; fi
+	$(PNPM) run typecheck
 
-test: ## Unit + property + integration + API tests
+test: ## Unit + property + integration + API tests (Python and TS)
 	$(UV) run pytest
-	@if [ -d apps/web/src ]; then $(PNPM) -r --if-present run test; fi
+	$(PNPM) run test
 
 test-live: ## Tests against the running stack (needs make up + make seed)
 	$(UV) run pytest tests/live -m live -p no:cacheprovider
@@ -90,6 +90,16 @@ train-fraud: ## Train, gate and register the fraud model in MLflow (writes ml/fr
 
 clean: ## Remove caches and generated data
 	rm -rf .pytest_cache .mypy_cache .ruff_cache htmlcov coverage.xml data/out data/out-small
+
+gen-client: ## Regenerate the typed TS client from contracts/openapi
+	$(PNPM) run gen:client
+
+e2e: ## Playwright journeys + every-page axe scan + dashboard-vs-SQL (needs make up + make seed)
+	$(UV) run python tests/e2e_fixtures.py
+	$(PNPM) --filter @aurora/web exec playwright test
+
+lighthouse: ## Lighthouse gate: performance >= 85, accessibility >= 95, LCP < 2 s (run make e2e first)
+	$(PNPM) --filter @aurora/web exec node scripts/lighthouse.mjs
 
 ac-report: ## AC traceability: docs/testing/ac-traceability.md + PROGRESS table (fails on gaps)
 	$(UV) run python tools/ac_report.py --check

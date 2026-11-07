@@ -6,9 +6,23 @@
     "node": ">=20"
   },
   "scripts": {
-    "lint:contracts": "spectral lint contracts/openapi/*.yaml --ruleset contracts/.spectral.yaml --fail-severity=error"
+    "lint:contracts": "spectral lint contracts/openapi/*.yaml --ruleset contracts/.spectral.yaml --fail-severity=error",
+    "lint": "eslint . && prettier --check \"apps/**/*.{ts,tsx,css}\" \"packages/**/*.{ts,tsx,css}\"",
+    "format": "prettier --write \"apps/**/*.{ts,tsx,css}\" \"packages/**/*.{ts,tsx,css}\"",
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "test": "pnpm -r --if-present run test",
+    "gen:client": "pnpm --filter @aurora/api-client run gen"
   },
   "devDependencies": {
-    "@stoplight/spectral-cli": "^6.13.1"
-  }
+    "@stoplight/spectral-cli": "^6.13.1",
+    "@eslint/js": "^9.17.0",
+    "eslint": "^9.17.0",
+    "typescript-eslint": "^8.19.0",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "globals": "^15.14.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.3"
+  },
+  "type": "module"
 }

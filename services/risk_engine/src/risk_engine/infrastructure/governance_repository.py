@@ -8,7 +8,8 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import String, any_, bindparam, func, select, update
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from risk_engine.infrastructure import tables as t
@@ -118,8 +119,10 @@ class GovTx:
             return {}
         rows = (
             await self.s.execute(
+                # One array parameter: an IN list of every snapshot id exceeds Postgres's
+                # 32,767-parameter limit once 30 days hold more assessments than that.
                 select(t.fraud_labels.c.entity_id, t.fraud_labels.c.label).where(
-                    t.fraud_labels.c.entity_id.in_(ids)
+                    t.fraud_labels.c.entity_id == any_(bindparam("ids", ids, type_=ARRAY(String)))
                 )
             )
         ).all()

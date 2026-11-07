@@ -66,22 +66,28 @@ async def conversations(c: C, p: P) -> dict[str, Any]:
     return {"items": await c.assistant.conversations(p)}
 
 
-@router.get("/v1/assistant/conversations/{conv_id}", operation_id="getConversation")
-async def conversation(conv_id: UUID, c: C, p: P) -> dict[str, Any]:
-    return await c.assistant.get(p, conv_id)
+@router.get("/v1/assistant/conversations/{conversation_id}", operation_id="getConversation")
+async def conversation(conversation_id: UUID, c: C, p: P) -> dict[str, Any]:
+    return await c.assistant.get(p, conversation_id)
 
 
 @router.delete(
-    "/v1/assistant/conversations/{conv_id}", operation_id="deleteConversation", status_code=204
+    "/v1/assistant/conversations/{conversation_id}",
+    operation_id="deleteConversation",
+    status_code=204,
 )
-async def delete(conv_id: UUID, c: C, p: P) -> Response:
-    await c.assistant.delete(p, conv_id)
+async def delete(conversation_id: UUID, c: C, p: P) -> Response:
+    await c.assistant.delete(p, conversation_id)
     return Response(status_code=204)
 
 
-@router.post("/v1/assistant/conversations/{conv_id}/messages", operation_id="postAssistantMessage")
-async def message(conv_id: UUID, body: MessageIn, c: C, p: P, token: T) -> EventSourceResponse:
-    stream = c.assistant.turn(p, token, conv_id, body.content)
+@router.post(
+    "/v1/assistant/conversations/{conversation_id}/messages", operation_id="postAssistantMessage"
+)
+async def message(
+    conversation_id: UUID, body: MessageIn, c: C, p: P, token: T
+) -> EventSourceResponse:
+    stream = c.assistant.turn(p, token, conversation_id, body.content)
     # The first event is awaited here so that 404 / 422 / 429 become problem+json responses
     # instead of a broken stream.
     first = await anext(stream)
@@ -95,10 +101,12 @@ async def message(conv_id: UUID, body: MessageIn, c: C, p: P, token: T) -> Event
 
 
 @router.post(
-    "/v1/assistant/messages/{msg_id}/feedback", operation_id="assistantFeedback", status_code=204
+    "/v1/assistant/messages/{message_id}/feedback",
+    operation_id="assistantFeedback",
+    status_code=204,
 )
-async def feedback(msg_id: UUID, body: FeedbackIn, c: C, p: P) -> Response:
-    await c.assistant.feedback(p, msg_id, body.rating, body.comment)
+async def feedback(message_id: UUID, body: FeedbackIn, c: C, p: P) -> Response:
+    await c.assistant.feedback(p, message_id, body.rating, body.comment)
     return Response(status_code=204)
 
 

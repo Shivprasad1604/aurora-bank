@@ -128,3 +128,22 @@ async def test_audit_and_reconciliation_endpoints_require_roles(
     svc = issuer.headers(roles=["SERVICE"])
     rec = await client.post("/v1/internal/reconciliation/run", headers=svc)
     assert rec.status_code == 200 and rec.json()["breaks_found"] == 0
+
+
+async def test_internal_financial_summary_is_service_only(
+    client, container, opener, issuer
+) -> None:
+    a = await opener(12_345_00)
+    r = await client.get(
+        f"/v1/internal/customers/{a.customer_id}/financial-summary",
+        headers=issuer.headers(roles=("SERVICE",)),
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["total_available"] == {"amount_minor": 12_345_00, "currency": "INR"}
+    assert len(body["accounts"]) == 1
+    r = await client.get(
+        f"/v1/internal/customers/{a.customer_id}/financial-summary",
+        headers=issuer.headers(roles=("CUSTOMER",)),
+    )
+    assert r.status_code == 403

@@ -91,6 +91,22 @@ def test_scoring_p99_under_150ms_at_50_rps() -> None:
     assert result["p99_ms"] < 150
 
 
+def _sql(query: str) -> str:
+    """One value from the stack's Postgres (admin role from the local .env)."""
+    env = (Path(__file__).resolve().parents[2] / "infra/compose/.env").read_text(encoding="utf-8")
+    user = next(
+        (ln.split("=", 1)[1].strip() for ln in env.splitlines() if ln.startswith("POSTGRES_USER=")),
+        "pbip_admin",
+    )
+    out = subprocess.run(
+        ["docker", "exec", "pbip-postgres-1", "psql", "-U", user, "-d", "pbip", "-Atc", query],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return out.stdout.strip()
+
+
 def _docker(*args: str) -> None:
     subprocess.run(["docker", *args], check=True, capture_output=True)
 
@@ -129,13 +145,27 @@ def test_transfer_falls_back_to_failsafe_when_engine_down() -> None:
             return r.json()
 
         engine_up = create(100_00)
-        assert engine_up["risk_band"] in ("ALLOW", "STEP_UP")
+        # Scored by the real engine: an assessment exists for this very transfer.
+        source = "select risk_decision_source from payments.transfers where id = '{}'"
+        assert _sql(source.format(engine_up["id"])) == "ENGINE"
+        assert (
+            _sql(f"select count(*) from risk.assessments where subject_id = '{engine_up['id']}'")
+            == "1"
+        )
         _docker("stop", "pbip-risk-engine-1")
         try:
             down = create(200_00)
-            assert any("temporarily limited" in m for m in down["risk_messages"]) or down[
-                "risk_band"
-            ] in ("ALLOW",)
+            assert (
+                _sql(
+                    f"select risk_decision_source from payments.transfers where id = '{down['id']}'"
+                )
+                == "FAILSAFE"
+            )
+            # Small payments are allowed under the fail-safe policy; larger ones carry the
+            # "temporarily limited" message (SPEC 13.5).
+            assert down["risk_band"] == "ALLOW" or any(
+                "temporarily limited" in m for m in down["risk_messages"]
+            ), down
         finally:
             _docker("start", "pbip-risk-engine-1")
     finally:

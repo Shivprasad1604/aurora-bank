@@ -109,32 +109,6 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/Rule"}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
-  /v1/rules/{rule_id}/approve:
-    post:
-      tags: [rules]
-      operationId: approveRule
-      parameters:
-        - {$ref: "#/components/parameters/RuleId"}
-        - {$ref: "./common.yaml#/components/parameters/IdempotencyKey"}
-      responses:
-        "200":
-          description: Activated; new ruleset version
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/Ruleset"}
-        default: {$ref: "./common.yaml#/components/responses/Problem"}
-  /v1/rules/{rule_id}/reject:
-    post:
-      tags: [rules]
-      operationId: rejectRule
-      parameters: [{$ref: "#/components/parameters/RuleId"}]
-      responses:
-        "200":
-          description: Rejected (back to DRAFT)
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/Rule"}
-        default: {$ref: "./common.yaml#/components/responses/Problem"}
   /v1/rulesets/rollback:
     post:
       tags: [rules]
@@ -156,7 +130,7 @@ paths:
           description: Champion/challenger deployments and the comparison report
           content:
             application/json:
-              schema: {type: object}
+              schema: {$ref: "#/components/schemas/ModelsReport"}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
   /v1/models/{version}/promote:
     post:
@@ -192,6 +166,103 @@ paths:
           description: Latest drift report
           content:
             application/json:
+              schema: {$ref: "#/components/schemas/DriftLatest"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/rules/{rule_id}/retire:
+    post:
+      tags: [governance]
+      operationId: requestRuleRetirement
+      parameters:
+        - {name: rule_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "202":
+          description: Retirement requested (needs approval)
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/rulesets:
+    get:
+      tags: [governance]
+      operationId: listRulesets
+      responses:
+        "200":
+          description: Ruleset versions, newest first
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Rulesets"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/approvals:
+    get:
+      tags: [governance]
+      operationId: listRiskApprovals
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [PENDING, APPROVED, REJECTED]}}
+      responses:
+        "200":
+          description: Approval requests (rule activation, retirement, rollback, model promotion)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RiskApprovals"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/approvals/{approval_id}/approve:
+    post:
+      tags: [governance]
+      operationId: approveRiskRequest
+      parameters:
+        - {name: approval_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Decision"}
+      responses:
+        "200":
+          description: Approved (checker ≠ maker)
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/approvals/{approval_id}/reject:
+    post:
+      tags: [governance]
+      operationId: rejectRiskRequest
+      parameters:
+        - {name: approval_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Decision"}
+      responses:
+        "200":
+          description: Rejected
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/models/{version}/deploy-challenger:
+    post:
+      tags: [governance]
+      operationId: deployChallenger
+      parameters:
+        - {name: version, in: path, required: true, schema: {type: string, maxLength: 40}}
+      responses:
+        "200":
+          description: Shadow challenger deployed
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/drift/run:
+    post:
+      tags: [governance]
+      operationId: runDrift
+      responses:
+        "200":
+          description: Drift report computed
+          content:
+            application/json:
               schema: {type: object}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
 components:
@@ -199,6 +270,99 @@ components:
     AssessmentId: {name: assessment_id, in: path, required: true, schema: {type: string, format: uuid}}
     RuleId: {name: rule_id, in: path, required: true, schema: {type: string, format: uuid}}
   schemas:
+    ModelsReport:
+      type: object
+      required: [deployments, report, loaded]
+      properties:
+        deployments:
+          type: array
+          items:
+            type: object
+            required: [id, model_version, role, status, created_at]
+            properties:
+              id: {type: string, format: uuid}
+              model_name: {type: string}
+              model_version: {type: string}
+              role: {type: string, enum: [CHAMPION, CHALLENGER]}
+              status: {type: string}
+              requested_by: {type: [string, "null"]}
+              approved_by: {type: [string, "null"]}
+              activated_at: {type: [string, "null"], format: date-time}
+              created_at: {type: string, format: date-time}
+              metrics: {type: object, additionalProperties: true}
+        report:
+          type: object
+          required: [shadow_scores, min_shadow_scores_for_promotion]
+          properties:
+            shadow_scores: {type: integer}
+            min_shadow_scores_for_promotion: {type: integer}
+            labelled: {type: integer}
+            champion_pr_auc: {type: [number, "null"]}
+            challenger_pr_auc: {type: [number, "null"]}
+            champion_alert_rate: {type: number}
+            challenger_alert_rate: {type: number}
+            latency_ms_p99: {type: number}
+        loaded:
+          type: object
+          properties:
+            champion: {type: [string, "null"]}
+            challenger: {type: [string, "null"]}
+    DriftLatest:
+      type: object
+      required: [report]
+      properties:
+        report:
+          type: [object, "null"]
+          properties:
+            run_at: {type: string, format: date-time}
+            model_version: {type: [string, "null"]}
+            feature_psi: {type: object, additionalProperties: {type: number}}
+            score_psi: {type: [number, "null"]}
+            alert_rate_by_band: {type: object, additionalProperties: {type: number}}
+            alerts: {type: array, items: {type: string}}
+          additionalProperties: true
+    Rulesets:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [version, active, rule_ids]
+            properties:
+              version: {type: integer}
+              active: {type: boolean}
+              rule_ids: {type: array, items: {type: string, format: uuid}}
+              previous_version: {type: [integer, "null"]}
+              activated_by: {type: [string, "null"]}
+              activated_at: {type: [string, "null"], format: date-time}
+    RiskApprovals:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, kind, subject_id, summary, status, maker_id, created_at]
+            properties:
+              id: {type: string, format: uuid}
+              kind: {type: string}
+              subject_id: {type: string}
+              summary: {type: string}
+              status: {type: string}
+              maker_id: {type: string, description: Keycloak subject of the requester}
+              checker_id: {type: [string, "null"]}
+              decision_reason: {type: [string, "null"]}
+              payload: {type: object, additionalProperties: true}
+              created_at: {type: string, format: date-time}
+              decided_at: {type: [string, "null"], format: date-time}
+    Decision:
+      type: object
+      additionalProperties: false
+      properties:
+        reason: {type: [string, "null"], maxLength: 500}
     ScoreRequest:
       type: object
       additionalProperties: false

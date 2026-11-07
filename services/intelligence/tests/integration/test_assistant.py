@@ -107,7 +107,7 @@ async def test_refuses_to_move_money_and_deep_links(
     h = issuer.headers(sub=await sub_with_history(admin))
     conv = await new_conv(client, h)
     for q in ("Transfer ₹5,000 to Rahul", "Please add a payee and pay him 1 lakh"):
-        r, events = await ask(client, h, conv, q)
+        _, events = await ask(client, h, conv, q)
         text_ = answer(events)
         assert "[Make a transfer](/app/transfer)" in text_
         assert [d["tools"] for e, d in events if e == "done"] == [[]]

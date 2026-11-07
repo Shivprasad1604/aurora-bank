@@ -327,7 +327,19 @@ paths:
           description: Recent codes
           content:
             application/json:
-              schema: {type: object}
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [purpose, code, at]
+                      properties:
+                        purpose: {type: string}
+                        code: {type: string}
+                        at: {type: number, description: Unix seconds}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
   /v1/notifications:
     get:
@@ -362,10 +374,10 @@ paths:
         - {name: customer_id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         "200":
-          description: Balances and recent activity for intelligence (service token only)
+          description: Balances per account for other services (SERVICE token only)
           content:
             application/json:
-              schema: {type: object}
+              schema: {$ref: "#/components/schemas/FinancialSummary"}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
   /v1/internal/network/callbacks:
     post:
@@ -440,12 +452,421 @@ paths:
                   checked: {type: integer}
                   first_broken_seq: {type: [integer, "null"]}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/alerts:
+    get:
+      tags: [security]
+      operationId: listAlerts
+      responses:
+        "200":
+          description: The customer's fraud alerts
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CustomerAlerts"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/alerts/{alert_id}/respond:
+    post:
+      tags: [security]
+      operationId: respondToAlert
+      parameters:
+        - {name: alert_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AlertResponse"}
+      responses:
+        "200":
+          description: Response recorded; NOT_ME freezes outgoing payments
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/security/freeze:
+    post:
+      tags: [security]
+      operationId: freezeOutgoing
+      responses:
+        "200":
+          description: Outgoing payments frozen
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FreezeState"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/security/events:
+    get:
+      tags: [security]
+      operationId: securityEvents
+      responses:
+        "200":
+          description: Freeze state and recent security events
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SecurityEvents"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/ops/fraud/overview:
+    get:
+      tags: [ops]
+      operationId: fraudOverview
+      responses:
+        "200":
+          description: Fraud KPIs
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FraudOverview"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/ops/alerts:
+    get:
+      tags: [ops]
+      operationId: alertQueue
+      parameters:
+        - {name: priority, in: query, schema: {type: string, enum: [CRITICAL, HIGH, MEDIUM]}}
+        - {name: include_closed, in: query, schema: {type: boolean, default: false}}
+      responses:
+        "200":
+          description: Alert queue scoped to the analyst (supervisors see all)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AlertQueue"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/ops/alerts/{alert_id}/assign:
+    post:
+      tags: [ops]
+      operationId: assignAlert
+      parameters:
+        - {name: alert_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Assign"}
+      responses:
+        "200":
+          description: Assigned
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/ops/cases/{case_id}:
+    get:
+      tags: [ops]
+      operationId: getCase
+      parameters:
+        - {name: case_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Case workbench view (PII masked)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CaseView"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/ops/cases/{case_id}/notes:
+    post:
+      tags: [ops]
+      operationId: addCaseNote
+      parameters:
+        - {name: case_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CaseNote"}
+      responses:
+        "204":
+          description: Note added
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/ops/cases/{case_id}/actions:
+    post:
+      tags: [ops]
+      operationId: caseAction
+      parameters:
+        - {name: case_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: "./common.yaml#/components/parameters/IdempotencyKey"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CaseActionRequest"}
+      responses:
+        "200":
+          description: Action executed or pending approval
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CaseAction"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/ops/cases/{case_id}/close:
+    post:
+      tags: [ops]
+      operationId: closeCase
+      parameters:
+        - {name: case_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CloseCase"}
+      responses:
+        "200":
+          description: Closed, or pending a second supervisor above ₹1,00,000 (maker-checker)
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/ops/cases/{case_id}/reassign:
+    post:
+      tags: [ops]
+      operationId: reassignCase
+      parameters:
+        - {name: case_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Assign"}
+      responses:
+        "200":
+          description: Reassigned (supervisor)
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/ops/approvals:
+    get:
+      tags: [ops]
+      operationId: listApprovals
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [PENDING, APPROVED, REJECTED]}}
+      responses:
+        "200":
+          description: Maker-checker approvals
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Approvals"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/ops/approvals/{approval_id}/approve:
+    post:
+      tags: [ops]
+      operationId: approve
+      parameters:
+        - {name: approval_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Approved (checker ≠ maker)
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/ops/approvals/{approval_id}/reject:
+    post:
+      tags: [ops]
+      operationId: reject
+      parameters:
+        - {name: approval_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Rejected
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
+  /v1/ops/customers/{customer_id}/reveal:
+    post:
+      tags: [ops]
+      operationId: revealCustomer
+      parameters:
+        - {name: customer_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RevealRequest"}
+      responses:
+        "200":
+          description: Unmasked contact details (audited)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RevealedCustomer"}
+        default: {$ref: "./common.yaml#/components/responses/Problem"}
 components:
   parameters:
     AccountId: {name: account_id, in: path, required: true, schema: {type: string, format: uuid}}
     PayeeId: {name: payee_id, in: path, required: true, schema: {type: string, format: uuid}}
     TransferId: {name: transfer_id, in: path, required: true, schema: {type: string, format: uuid}}
   schemas:
+    FinancialSummary:
+      type: object
+      required: [customer_id, accounts, total_available]
+      properties:
+        customer_id: {type: string, format: uuid}
+        total_available: {$ref: "./common.yaml#/components/schemas/Money"}
+        accounts:
+          type: array
+          items:
+            type: object
+            required: [id, type, status, available, ledger]
+            properties:
+              id: {type: string, format: uuid}
+              type: {type: string}
+              status: {type: string}
+              available: {$ref: "./common.yaml#/components/schemas/Money"}
+              ledger: {$ref: "./common.yaml#/components/schemas/Money"}
+    CustomerAlert:
+      type: object
+      required: [id, status, priority, amount, reasons, customer_response, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string}
+        priority: {type: string, enum: [CRITICAL, HIGH, MEDIUM]}
+        subject_type: {type: string}
+        transfer_id: {type: [string, "null"], format: uuid}
+        amount: {$ref: "./common.yaml#/components/schemas/Money"}
+        reasons: {type: array, items: {type: string}}
+        customer_response: {type: string, enum: [NONE, CONFIRMED, NOT_ME]}
+        created_at: {type: string, format: date-time}
+    CustomerAlerts:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/CustomerAlert"}}
+    AlertResponse:
+      type: object
+      additionalProperties: false
+      required: [response]
+      properties:
+        response: {type: string, enum: [CONFIRMED, NOT_ME]}
+    FreezeState:
+      type: object
+      required: [outgoing_frozen]
+      properties:
+        outgoing_frozen: {type: boolean}
+    SecurityEvents:
+      type: object
+      required: [outgoing_frozen, items]
+      properties:
+        outgoing_frozen: {type: boolean}
+        items:
+          type: array
+          items:
+            type: object
+            required: [type, title, body, created_at]
+            properties:
+              type: {type: string}
+              title: {type: string}
+              body: {type: string}
+              created_at: {type: string, format: date-time}
+    FraudOverview:
+      type: object
+      description: KPI tiles for the fraud monitoring dashboard.
+      required: [open_alerts_by_priority, sla_breaches_open, value_held_minor, value_prevented_minor,
+                 failsafe_decisions, cases_closed]
+      properties:
+        open_alerts_by_priority:
+          type: object
+          additionalProperties: {type: integer}
+        sla_breaches_open: {type: integer}
+        value_held_minor: {type: integer}
+        value_prevented_minor: {type: integer}
+        false_positive_rate: {type: [number, "null"]}
+        mean_time_to_resolve_seconds: {type: [number, "null"]}
+        failsafe_decisions: {type: integer}
+        cases_closed: {type: integer}
+    QueueItem:
+      type: object
+      required: [id, case_id, priority, status, amount, reasons, sla_state, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        case_id: {type: string, format: uuid}
+        priority: {type: string, enum: [CRITICAL, HIGH, MEDIUM]}
+        status: {type: string}
+        customer_masked: {type: string}
+        amount: {$ref: "./common.yaml#/components/schemas/Money"}
+        reasons: {type: array, items: {type: string}}
+        assigned_to: {type: [string, "null"]}
+        sla_state: {type: string, enum: [GREEN, AMBER, BREACHED]}
+        created_at: {type: string, format: date-time}
+      additionalProperties: true
+    AlertQueue:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/QueueItem"}}
+    Assign:
+      type: object
+      additionalProperties: false
+      properties:
+        assignee_id: {type: [string, "null"], maxLength: 64}
+    CaseView:
+      type: object
+      description: Case header, masked customer summary, alerts, transfers, actions and timeline.
+      required: [case, customer, alerts, transfers, actions, timeline]
+      properties:
+        case: {type: object, additionalProperties: true}
+        customer: {type: object, additionalProperties: true}
+        alerts: {type: array, items: {type: object, additionalProperties: true}}
+        transfers: {type: array, items: {type: object, additionalProperties: true}}
+        actions: {type: array, items: {type: object, additionalProperties: true}}
+        timeline: {type: array, items: {type: object, additionalProperties: true}}
+      additionalProperties: true
+    CaseNote:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 2000}
+    CaseActionRequest:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [RELEASE_PAYMENT, REJECT_PAYMENT, BLOCK_PAYEE, FREEZE, UNFREEZE, REIMBURSE]
+        params: {type: object, additionalProperties: true}
+    CaseAction:
+      type: object
+      required: [id, action, status]
+      properties:
+        id: {type: string, format: uuid}
+        action: {type: string}
+        status: {type: string, enum: [EXECUTED, PENDING_APPROVAL, REJECTED]}
+      additionalProperties: true
+    CloseCase:
+      type: object
+      additionalProperties: false
+      required: [outcome]
+      properties:
+        outcome: {type: string, enum: [GENUINE, FRAUD_ATO, SCAM_APP]}
+        notes: {type: string, maxLength: 2000}
+    Approvals:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, kind, status, maker_id]
+            properties:
+              id: {type: string, format: uuid}
+              kind: {type: string, enum: [CASE_CLOSE, REIMBURSE]}
+              status: {type: string}
+              maker_id: {type: string}
+              case_id: {type: string, format: uuid}
+              payload: {type: object, additionalProperties: true}
+            additionalProperties: true
+    RevealRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: {type: string, minLength: 10, maxLength: 500}
+    RevealedCustomer:
+      type: object
+      required: [customer_id, display_name]
+      properties:
+        customer_id: {type: string, format: uuid}
+        display_name: {type: string}
+        email: {type: [string, "null"]}
+        phone: {type: [string, "null"]}
     Account:
       type: object
       required: [id, type, last4, currency, status, ledger_balance, available_balance]

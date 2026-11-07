@@ -138,7 +138,7 @@ def build_container(
         notifications,
         ledger,
         holds,
-        risk or FakeRiskClient(),
+        risk or _risk_client(settings, http, token),
         network,
         RedisStatusPublisher(redis),
     )

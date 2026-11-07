@@ -1,0 +1,20 @@
+{
+  "name": "@aurora/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "gen": "openapi-typescript ../../contracts/openapi/payments-core.yaml -o src/generated/payments-core.ts && openapi-typescript ../../contracts/openapi/intelligence.yaml -o src/generated/intelligence.ts && openapi-typescript ../../contracts/openapi/risk-engine.yaml -o src/generated/risk-engine.ts && openapi-typescript ../../contracts/openapi/bff.yaml -o src/generated/bff.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.13.4"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.6.1",
+    "typescript": "^5.7.3",
+    "vitest": "^2.1.8"
+  }
+}

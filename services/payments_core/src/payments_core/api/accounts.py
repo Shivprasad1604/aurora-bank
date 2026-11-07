@@ -76,3 +76,15 @@ async def export_csv(
             "Cache-Control": "no-store",
         },
     )
+
+
+internal = APIRouter(tags=["internal"])
+
+
+@internal.get(
+    "/v1/internal/customers/{customer_id}/financial-summary", operation_id="getFinancialSummary"
+)
+async def financial_summary(
+    customer_id: UUID, c: ContainerDep, principal: PrincipalDep
+) -> dict[str, object]:
+    return await c.accounts.financial_summary(principal, customer_id)

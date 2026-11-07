@@ -45,6 +45,29 @@ class AccountsService:
             raise NotFound("account not found")
         return account
 
+    async def financial_summary(self, principal: Principal, customer_id: UUID) -> dict[str, object]:
+        """Internal read for other services (SERVICE token only): balances per account."""
+        principal.require(Role.SERVICE)
+        async with self._uow() as tx:
+            if await tx.accounts.customer(customer_id) is None:
+                raise NotFound("customer not found")
+            accounts = await tx.accounts.list_accounts(customer_id)
+        total = sum(a.available_minor for a in accounts)
+        return {
+            "customer_id": str(customer_id),
+            "accounts": [
+                {
+                    "id": str(a.id),
+                    "type": a.type,
+                    "status": a.status,
+                    "available": {"amount_minor": a.available_minor, "currency": "INR"},
+                    "ledger": {"amount_minor": a.ledger_minor, "currency": "INR"},
+                }
+                for a in accounts
+            ],
+            "total_available": {"amount_minor": total, "currency": "INR"},
+        }
+
     async def list_accounts(self, principal: Principal) -> list[AccountView]:
         async with self._uow() as tx:
             customer = await self.resolve_customer(tx, principal)

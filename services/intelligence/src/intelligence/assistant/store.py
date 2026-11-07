@@ -119,7 +119,8 @@ class AssistantStore:
             await s.execute(
                 text(
                     "UPDATE assistant.conversations SET turns = turns + 1, last_message_at = :t, "
-                    "title = CASE WHEN turns = 0 AND CAST(:n AS text) IS NOT NULL THEN CAST(:n AS text) "
+                    "title = CASE WHEN turns = 0 AND CAST(:n AS text) IS NOT NULL "
+                    "THEN CAST(:n AS text) "
                     "ELSE title END "
                     "WHERE id = :i"
                 ),

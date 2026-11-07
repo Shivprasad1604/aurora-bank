@@ -81,7 +81,7 @@ paths:
           description: Financial health score, income, spend, segment
           content:
             application/json:
-              schema: {type: object}
+              schema: {$ref: "#/components/schemas/InsightsSummary"}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
   /v1/insights/spending:
     get:
@@ -92,7 +92,7 @@ paths:
           description: Spend by category and month; income vs spend
           content:
             application/json:
-              schema: {type: object}
+              schema: {$ref: "#/components/schemas/Spending"}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
   /v1/products:
     get:
@@ -105,7 +105,7 @@ paths:
           description: Active products
           content:
             application/json:
-              schema: {type: object}
+              schema: {$ref: "#/components/schemas/Products"}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
   /v1/products/{product_id}:
     get:
@@ -118,7 +118,7 @@ paths:
           description: Product
           content:
             application/json:
-              schema: {type: object}
+              schema: {$ref: "#/components/schemas/Product"}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
   /v1/loans/emi:
     post:
@@ -134,7 +134,7 @@ paths:
           description: EMI, totals and amortisation schedule
           content:
             application/json:
-              schema: {type: object}
+              schema: {$ref: "#/components/schemas/EmiQuote"}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
   /v1/loans/eligibility:
     post:
@@ -150,7 +150,7 @@ paths:
           description: Eligibility, FOIR, max eligible amount, EMI and schedule
           content:
             application/json:
-              schema: {type: object}
+              schema: {$ref: "#/components/schemas/Eligibility"}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
   /v1/loans/applications:
     post:
@@ -176,7 +176,7 @@ paths:
           description: The caller's applications
           content:
             application/json:
-              schema: {type: object}
+              schema: {$ref: "#/components/schemas/LoanApplications"}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
   /v1/risk-profile/questionnaire:
     get:
@@ -187,7 +187,7 @@ paths:
           description: 8 questions with options and disclaimer
           content:
             application/json:
-              schema: {type: object}
+              schema: {$ref: "#/components/schemas/Questionnaire"}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
   /v1/risk-profile:
     get:
@@ -198,7 +198,7 @@ paths:
           description: Risk profile, investable surplus, allocation, disclaimer
           content:
             application/json:
-              schema: {type: object}
+              schema: {$ref: "#/components/schemas/RiskProfileView"}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
     post:
       tags: [products]
@@ -213,7 +213,7 @@ paths:
           description: Scored risk profile
           content:
             application/json:
-              schema: {type: object}
+              schema: {$ref: "#/components/schemas/RiskProfileView"}
         default: {$ref: "./common.yaml#/components/responses/Problem"}
   /v1/recommendations:
     get:
@@ -414,6 +414,152 @@ paths:
         default: {$ref: "./common.yaml#/components/responses/Problem"}
 components:
   schemas:
+    InsightsSummary:
+      type: object
+      required: [health_score, health_factors, monthly_income, monthly_spend, savings_rate, idle_balance]
+      properties:
+        health_score: {type: integer, minimum: 0, maximum: 100}
+        health_factors:
+          type: object
+          additionalProperties:
+            type: object
+            required: [value, points, tip]
+            properties:
+              value: {type: number}
+              points: {type: integer}
+              tip: {type: string}
+        monthly_income: {$ref: "./common.yaml#/components/schemas/Money"}
+        monthly_spend: {$ref: "./common.yaml#/components/schemas/Money"}
+        savings_rate: {type: number}
+        idle_balance: {$ref: "./common.yaml#/components/schemas/Money"}
+        segment:
+          type: [object, "null"]
+          properties:
+            code: {type: string}
+            name: {type: string}
+            description: {type: string}
+        computed_at: {type: [string, "null"], format: date-time}
+    Spending:
+      type: object
+      required: [by_category_month, income_vs_spend]
+      properties:
+        by_category_month:
+          type: array
+          items:
+            type: object
+            required: [month, category, amount]
+            properties:
+              month: {type: string, format: date}
+              category: {type: string}
+              amount: {$ref: "./common.yaml#/components/schemas/Money"}
+        income_vs_spend:
+          type: array
+          items:
+            type: object
+            required: [month, income, spend]
+            properties:
+              month: {type: string}
+              income: {$ref: "./common.yaml#/components/schemas/Money"}
+              spend: {$ref: "./common.yaml#/components/schemas/Money"}
+    Product:
+      type: object
+      required: [id, family, subtype, name, description, risk_level, rate_bps, min_amount_minor,
+                 max_amount_minor, min_tenure_months, max_tenure_months, lock_in_months, tax_benefit]
+      properties:
+        id: {type: string}
+        family: {type: string, enum: [LOAN, INVESTMENT, SAVINGS, INSURANCE]}
+        subtype: {type: string}
+        name: {type: string}
+        description: {type: string}
+        risk_level: {type: integer, minimum: 1, maximum: 5}
+        rate_bps: {type: integer}
+        min_amount_minor: {type: integer}
+        max_amount_minor: {type: integer}
+        min_tenure_months: {type: integer}
+        max_tenure_months: {type: integer}
+        lock_in_months: {type: integer}
+        tax_benefit: {type: boolean}
+        eligibility: {type: object, additionalProperties: true}
+        status: {type: string}
+    Products:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Product"}}
+    Installment:
+      type: object
+      required: [month, emi_minor, principal_minor, interest_minor, balance_minor]
+      properties:
+        month: {type: integer}
+        emi_minor: {type: integer}
+        principal_minor: {type: integer}
+        interest_minor: {type: integer}
+        balance_minor: {type: integer}
+    EmiQuote:
+      type: object
+      required: [emi, total_interest, total_payable]
+      properties:
+        emi: {$ref: "./common.yaml#/components/schemas/Money"}
+        total_interest: {$ref: "./common.yaml#/components/schemas/Money"}
+        total_payable: {$ref: "./common.yaml#/components/schemas/Money"}
+        schedule: {type: array, items: {$ref: "#/components/schemas/Installment"}}
+    Eligibility:
+      allOf:
+        - {$ref: "#/components/schemas/EmiQuote"}
+        - type: object
+          required: [product_id, eligible, reasons, foir_bps, foir_limit_bps, max_eligible, monthly_income]
+          properties:
+            product_id: {type: string}
+            eligible: {type: boolean}
+            reasons: {type: array, items: {type: string}}
+            foir_bps: {type: integer}
+            foir_limit_bps: {type: integer}
+            max_eligible: {$ref: "./common.yaml#/components/schemas/Money"}
+            monthly_income: {$ref: "./common.yaml#/components/schemas/Money"}
+    LoanApplications:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/LoanApplication"}}
+    Questionnaire:
+      type: object
+      required: [questions, disclaimer]
+      properties:
+        disclaimer: {type: string}
+        questions:
+          type: array
+          items:
+            type: object
+            required: [id, text, options]
+            properties:
+              id: {type: string}
+              text: {type: string}
+              options: {type: array, items: {type: string}}
+    RiskProfileView:
+      type: object
+      required: [profile, investable_surplus, allocation, disclaimer]
+      properties:
+        profile:
+          type: [object, "null"]
+          properties:
+            score: {type: integer}
+            category: {type: string}
+            max_product_risk: {type: integer}
+            valid_until: {type: string, format: date-time}
+            created_at: {type: string, format: date-time}
+        investable_surplus: {$ref: "./common.yaml#/components/schemas/Money"}
+        allocation:
+          type: array
+          items:
+            type: object
+            required: [asset_class, min_pct, max_pct, suggested_pct, suggested_amount_minor]
+            properties:
+              asset_class: {type: string}
+              min_pct: {type: integer}
+              max_pct: {type: integer}
+              suggested_pct: {type: integer}
+              suggested_amount_minor: {type: integer}
+        disclaimer: {type: string}
     Conversation:
       type: object
       required: [id, title]
