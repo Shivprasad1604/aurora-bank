@@ -117,7 +117,8 @@ def main(argv: list[str] | None = None) -> int:
     def get(key: str, default: str = "") -> str:
         return env.get(key, default)
 
-    admin_dsn = (
+    # Hosted stack (Render): the owner's external connection string replaces the localhost default.
+    admin_dsn = get("PBIP_ADMIN_DATABASE_URL") or (
         f"postgresql://{get('POSTGRES_USER', 'pbip_admin')}:"
         f"{get('POSTGRES_PASSWORD', 'change-me-admin')}"
         f"@localhost:{get('POSTGRES_HOST_PORT', '5432')}/"
@@ -134,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
         customers = pl.read_parquet(args.data / "customers.parquet")
         users = build_users(customers, args.login_users, strong_password())
         kc = KeycloakAdmin(
-            "http://localhost:8081",
+            get("KEYCLOAK_URL", "http://localhost:8081"),
             get("KEYCLOAK_ADMIN", "admin"),
             get("KEYCLOAK_ADMIN_PASSWORD", "change-me-kc-admin"),
         )

@@ -234,6 +234,12 @@ def build_app(deps: Deps | None = None) -> FastAPI:
                 raise Unauthorized("session refresh timed out")
 
     def check_csrf(request: Request, session: Session) -> None:
+        # Defence in depth next to the token: browsers always send Origin on cross-origin writes,
+        # so a request from anywhere but the app's own origin is refused. There is no CORS: the
+        # browser only ever talks to the app origin, which proxies /api and /auth to this service.
+        origin = request.headers.get("origin")
+        if origin is not None and origin not in d_of(request).settings.allowed_origins():
+            raise Forbidden("origin not allowed")
         token = request.headers.get("x-csrf-token", "")
         if not token or not hmac.compare_digest(token, session.csrf):
             raise Forbidden("missing or invalid CSRF token")

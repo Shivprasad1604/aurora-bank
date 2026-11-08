@@ -24,10 +24,23 @@ class BffSettings(CommonSettings):
     # Header the outermost trusted proxy overwrites with the real client IP (e.g. Vercel sets
     # x-vercel-forwarded-for). Empty: use the first X-Forwarded-For entry (local nginx).
     client_ip_header: str | None = None
+    # Extra browser origins allowed to make state-changing requests, comma separated. The app's
+    # own origin (public_base_url) is always allowed; in dev the local app and Vite are too.
+    extra_allowed_origins: str = ""
     payments_core_url: str = "http://localhost:8001"
     risk_engine_url: str = "http://localhost:8002"
     intelligence_url: str = "http://localhost:8003"
     upstream_timeout_s: float = 15.0
+
+    def allowed_origins(self) -> frozenset[str]:
+        """Origins whose browsers may send state-changing requests (see `check_csrf`)."""
+        origins = {self.public_base_url.rstrip("/")}
+        origins |= {
+            o.strip().rstrip("/") for o in self.extra_allowed_origins.split(",") if o.strip()
+        }
+        if self.env in ("dev", "test"):
+            origins |= {"http://localhost:8000", "http://localhost:5173", "http://127.0.0.1:8000"}
+        return frozenset(origins)
 
 
 @lru_cache(maxsize=1)

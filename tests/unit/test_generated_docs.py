@@ -30,3 +30,17 @@ def test_requirements_doc_is_current() -> None:
     assert (ROOT / "docs/business/requirements.md").read_text("utf-8") == mod.render(), (
         "requirements.md is stale: run `uv run python tools/requirements_doc.py`"
     )
+
+
+def test_render_dockerfiles_are_current() -> None:
+    spec = importlib.util.spec_from_file_location(
+        "render_dockerfiles", ROOT / "tools/render_dockerfiles.py"
+    )
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for package in mod.PACKAGES:
+        path = ROOT / "infra/docker/render" / f"{package}.Dockerfile"
+        assert path.read_text("utf-8") == mod.render(package), (
+            f"{path.name} is stale: run `uv run python tools/render_dockerfiles.py`"
+        )

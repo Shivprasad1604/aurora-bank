@@ -335,9 +335,12 @@ def main(argv: list[str] | None = None) -> int:
     creds = f"{user}:{pw}"
     db = env.get("POSTGRES_DB", "pbip")
     hmac_key = env.get("PBIP_HMAC_KEY", "dev-only-hmac-key-change-me-0123456789")
+    # Hosted stack (Render): the owner's external connection string replaces the localhost default.
+    plain_url = env.get("PBIP_ADMIN_DATABASE_URL") or f"postgresql://{creds}@localhost:{port}/{db}"
+    async_url = plain_url.replace("postgresql://", "postgresql+asyncpg://", 1)
     stats = asyncio.run(
         load(
-            f"postgresql://{creds}@localhost:{port}/{db}",
+            plain_url,
             args.data,
             args.catalogue,
             hmac_key.encode(),
@@ -347,8 +350,8 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout.write(f"loaded: {stats}\n")
     if not args.skip_nightly:
         settings = IntelSettings(
-            database_url=f"postgresql+asyncpg://{creds}@localhost:{port}/{db}",
-            redis_url="redis://localhost:6379/0",
+            database_url=async_url,
+            redis_url=env.get("REDIS_URL", "redis://localhost:6379/0"),
             hmac_key=hmac_key,
         )
 

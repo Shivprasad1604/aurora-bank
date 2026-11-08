@@ -105,16 +105,17 @@ def _env_value(path: Path, key: str) -> str | None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="pbip-risk-seed")
     ap.add_argument("--data", type=Path, default=Path("data/out"))
-    ap.add_argument("--redis", default="redis://localhost:6379/0")
+    ap.add_argument("--redis", default=None, help="default: REDIS_URL from --env-file")
     ap.add_argument("--env-file", type=Path, default=Path("infra/compose/.env"))
     ap.add_argument("--hmac-key", default=None, help="default: PBIP_HMAC_KEY from --env-file")
     args = ap.parse_args(argv)
     # Account keys must use the same HMAC key as the running services, or every feature keyed on
     # an account would silently never match. Fall back to the published dev key (local stack).
     hmac_key = args.hmac_key or _env_value(args.env_file, "PBIP_HMAC_KEY") or DEV_HMAC_KEY
+    redis_url = args.redis or _env_value(args.env_file, "REDIS_URL") or "redis://localhost:6379/0"
 
     async def run() -> dict[str, int]:
-        r = aioredis.from_url(args.redis)
+        r = aioredis.from_url(redis_url)
         try:
             async for key in r.scan_iter("rf:*", count=1000):
                 await r.delete(key)

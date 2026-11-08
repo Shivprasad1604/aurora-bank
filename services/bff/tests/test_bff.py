@@ -262,3 +262,47 @@ def test_client_ip_uses_the_header_the_trusted_proxy_overwrites() -> None:
     # Not configured (local nginx, which sets X-Forwarded-For to the real peer): first entry.
     assert _client_ip(_request({"x-forwarded-for": "198.51.100.4, 10.0.0.2"})) == "198.51.100.4"
     assert _client_ip(_request({})) == "10.0.0.9"
+
+
+async def test_writes_from_another_origin_are_refused_even_with_a_valid_csrf_token(
+    harness: Any, echo: Any
+) -> None:
+    """The app is same-origin behind a proxy, so there is no CORS: a write whose Origin is not the
+    app's own is refused, and the response never carries Access-Control-* headers."""
+    await harness.login()
+    harness.router.route(host="pc").mock(side_effect=echo)
+    headers = {"Idempotency-Key": "k-12345678", "X-CSRF-Token": await harness.csrf()}
+
+    evil = await harness.client.post(
+        "/api/transfers", json={"x": 1}, headers={**headers, "Origin": "https://evil.example"}
+    )
+    assert evil.status_code == 403 and evil.json()["detail"] == "origin not allowed"
+    assert "access-control-allow-origin" not in evil.headers
+
+    own = await harness.client.post(
+        "/api/transfers", json={"x": 1}, headers={**headers, "Origin": "http://bff"}
+    )
+    assert own.status_code == 200  # the app's own origin (public_base_url)
+
+    # No Origin header at all (non-browser client): allowed, the CSRF token still applies.
+    none = await harness.client.post("/api/transfers", json={"x": 1}, headers=headers)
+    assert none.status_code == 200
+
+    # A cross-origin preflight is not answered with permission.
+    pre = await harness.client.options(
+        "/api/transfers",
+        headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"},
+    )
+    assert "access-control-allow-origin" not in pre.headers
+
+
+def test_allowed_origins_are_the_app_origin_plus_dev_extras() -> None:
+    from bff.settings import BffSettings
+
+    prod = BffSettings(
+        env="prod",
+        public_base_url="https://aurora.vercel.app/",
+        extra_allowed_origins="https://preview.vercel.app, ",
+    )
+    assert prod.allowed_origins() == {"https://aurora.vercel.app", "https://preview.vercel.app"}
+    assert "http://localhost:5173" in BffSettings(env="dev").allowed_origins()

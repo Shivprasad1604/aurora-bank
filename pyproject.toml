@@ -85,7 +85,7 @@ markers = [
     "live: needs the running compose stack (make test-live)",
 ]
 addopts = "-ra --strict-markers --import-mode=importlib -m 'not live'"
-testpaths = ["libs", "data/generator", "services", "ml/tests", "tests/unit", "tests/security"]
+testpaths = ["libs", "data/generator", "services", "ml/tests", "tests/unit", "tests/security", "tests/render"]
 
 [tool.coverage.run]
 branch = true

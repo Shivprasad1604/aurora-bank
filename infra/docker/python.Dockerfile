@@ -35,5 +35,7 @@ COPY --chown=app:app data/categories.yaml data/categories.yaml
 COPY --chown=app:app data/kb data/kb
 COPY --chown=app:app data/evals data/evals
 COPY --chown=app:app data/products data/products
+# Render glue: URL-building entrypoint and the idempotent database bootstrap (infra/render).
+COPY --chown=app:app infra/render infra/render
 ENV PATH=/app/.venv/bin:$PATH
 USER app
