@@ -98,7 +98,9 @@ make ac-report             # every acceptance criterion → its passing tests
 | Area | Where |
 |---|---|
 | Scope and progress | [SPEC](docs/SPEC.md) · [PROGRESS](docs/PROGRESS.md) · [CLAUDE.md](CLAUDE.md) (engineering rules) |
-| Architecture | [docs/architecture](docs/architecture/) · [ADRs](docs/adr/) · contracts in [contracts/](contracts/) |
+| Requirements | [requirements and user stories](docs/business/requirements.md) (generated from the SPEC) |
+| Architecture | [HLD](docs/architecture/hld.md) · [LLD](docs/architecture/lld.md) · [state machines](docs/architecture/state-machines.md) · [event catalogue](docs/architecture/event-catalogue.md) · [data dictionary](docs/architecture/data-dictionary.md) · [ER diagrams](docs/architecture/er-diagrams.md) · [ADRs](docs/adr/) · API contracts in [contracts/](contracts/) |
+| User manuals | [customer manual](docs/manual/customer-manual.md) · [staff manual](docs/manual/staff-manual.md) |
 | Security | [threat model](docs/security/threat-model.md) · [ASVS](docs/security/asvs-checklist.md) · [LLM risks](docs/security/llm-risks.md) · [authz matrix](docs/security/authz-matrix.md) · [regulatory](docs/security/regulatory-alignment.md) |
 | Testing | [AC traceability](docs/testing/ac-traceability.md) · [performance](docs/testing/performance-report.md) · [assistant eval](docs/testing/assistant-eval.md) · [reco eval](docs/testing/reco-eval.md) |
 | Operations | [deployment](docs/ops/deployment.md) · [configuration](docs/ops/configuration.md) · [support](docs/ops/support-guide.md) · [runbooks](docs/ops/runbooks/README.md) · [backup/restore](docs/ops/backup-restore.md) |

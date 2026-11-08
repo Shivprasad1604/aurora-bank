@@ -47,7 +47,7 @@ Re-review this checklist when a PR changes authentication, sessions, access cont
 | ID | Requirement | Status | Evidence |
 |---|---|---|---|
 | 4.1.1 | Enforced on a trusted server | ✅ | BFF and services; the UI only hides navigation |
-| 4.1.3 | Least privilege | ✅ | Five roles; staff routes under `/api/ops` only ([authz-matrix.md](authz-matrix.md); `test_authz_matrix.py`) |
+| 4.1.3 | Least privilege | ✅ | Five roles; staff routes under `/api/ops` only ([authz-matrix.md](authz-matrix.md)). `tests/security/test_authz_matrix.py` calls every BFF route as every role: allowed roles pass, others get 403, anonymous gets 401 |
 | 4.2.1 | Protection against IDOR | ✅ | Queries scoped to the caller; others' objects return 404 (IDOR suites) |
 | 4.2.2 | CSRF protection | ✅ | SameSite=Strict plus a CSRF token header on every mutation (BFF tests) |
 | 4.3.1 | Administrative interfaces use MFA | ✅ | Staff sign in with TOTP; ops actions need staff roles |

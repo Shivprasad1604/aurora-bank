@@ -108,13 +108,10 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
   Analysis in `docs/testing/performance-report.md`: application-tier CPU queueing on a saturated 15 W laptop, with an idle database. Re-run `make load` on the VM.
 - **Hosted-model assistant eval (UC08-AC1 with a real provider)** needs `LLM_API_KEY`. `nightly.yml` runs it automatically once the secret is set.
 - **Per-service database roles** (threat model residual risk 6) are a planned hardening; all services currently share the least-privilege `pbip_app` role.
-- **Docs still to write (SPEC §25):**
-  - LLD per service;
-  - ER diagrams and a data dictionary;
-  - Redoc HTML;
-  - ADRs for LightGBM + calibration, the rules DSL, shadow deployment, recommendation scoring, pgvector, the LLM provider abstraction and the fail-safe policy (some are covered inside ADRs 0006–0010);
-  - user manuals with Playwright screenshots;
-  - requirements, user-story and use-case documents.
+- **Docs (SPEC §25):** everything is written except:
+  - **Redoc HTML for the APIs.** Building it needs `@redocly/cli`, which the sandbox refused to download with `npx --yes`. Decision for you: add it as a pinned dev dependency, then run `redocly build-docs contracts/openapi/<service>.yaml`. The OpenAPI files are the source of truth and are linted by Spectral.
+  - **Column-level purposes in the data dictionary** (328 of the columns have none yet; every table has a description, and types, keys and personal-data flags are generated). Add text in `tools/data_dictionary_notes.json`.
+  - **Manual screenshots show the dev stack's test data** (for example load-test "k6" payments in Asha's history). Journals are insert-only, so these cannot be removed; recapture on a fresh `make seed` for polished images.
 
 ## Phase log
 
@@ -441,3 +438,10 @@ Ordered so each step leaves the repo green; the steps marked **human** need reso
   - basic-ftp override.
 - **Base images were missing OS security updates** (49 HIGH + 7 CRITICAL in each Python image). Updates are now applied at build time.
 - **Load-harness issues:** session expiry during paced logins, and a missing per-session OTP isolation.
+
+**Documentation completed after the first Phase 9 pass (2026-11-08):**
+- LLD for every service ([lld.md](architecture/lld.md)), generated ER diagrams and data dictionary for all 64 tables in 7 schemas (the `fraud_ops` schema was missing from my first generator run), and ADRs 0012–0018 (LightGBM + calibration, rules DSL, shadow deployment, pgvector, the LLM provider port, the fail-safe policy, recommendation scoring).
+- Requirements and user stories, generated from SPEC §6 with a staleness test, and the actor-to-use-case matrix.
+- Customer and staff manuals with 16 Playwright screenshots (`make docs-screenshots`); labels in the manuals were checked against the UI strings, which caught four wrong labels.
+- `make docs` regenerates every generated document.
+- Corrected while documenting: the SLA-breach description (an alert moves to the supervisor's queue; its priority is not raised) and the recommendation scoring (affinity is scaled by the segment's best product, with weights per product family).
