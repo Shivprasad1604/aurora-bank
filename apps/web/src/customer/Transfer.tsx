@@ -354,6 +354,10 @@ function NewTransfer() {
             )}
             . It only works for this payment.
           </p>
+          <p className="small muted">
+            We emailed a 6-digit code to your registered email address. This is not the code from your authenticator
+            app, which is only used to sign in.
+          </p>
           <OtpInput onComplete={(c) => confirm.mutate(c)} disabled={confirm.isPending} />
           {confirm.isError && <ErrorState {...errorInfoFrom(confirm.error)} />}
           <div className="row">
