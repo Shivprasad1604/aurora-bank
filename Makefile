@@ -13,7 +13,7 @@ COMPOSE := docker compose -f $(COMPOSE_FILE) --env-file $(ENV_FILE)
 PY_PACKAGES := -p pbip_common -p pbip_features -p pbip_generator -p payments_core -p bff -p risk_engine -p intelligence -p fraud -p segmentation -p recommendations
 
 .PHONY: help env up up-infra up-all down logs ps lint fmt typecheck test test-live test-cov seed \
-        gen-data gen-data-small fixtures clean eval-reco train-segments train-fraud ac-report index-kb eval-assistant \n        gen-client e2e lighthouse obs-check dashboards load load-prepare resilience \n        demo-reset demo-ato demo-scam security zap
+        gen-data gen-data-small fixtures clean eval-reco train-segments train-fraud ac-report index-kb eval-assistant \n        gen-client e2e lighthouse obs-check dashboards load load-prepare resilience \n        demo-reset demo-ato demo-scam security zap docs docs-screenshots
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-18s %s\n",$$1,$$2}'
@@ -151,6 +151,18 @@ security: ## SAST, SCA, secrets, image scan (HIGH/CRITICAL fail) and the authz/I
 
 zap: ## ZAP baseline (passive) against http://localhost:8000; report in infra/zap/zap-report.html
 	MSYS_NO_PATHCONV=1 docker run --rm --add-host host.docker.internal:host-gateway 	  -v "$(CURDIR)/infra/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable 	  zap-baseline.py -t http://host.docker.internal:8000 -c zap-baseline.conf -r zap-report.html -I
+
+docs: ## Regenerate every generated doc (authz matrix, events, state machines, requirements, data dictionary, dashboards)
+	$(UV) run python tools/authz_matrix.py
+	$(UV) run python tools/event_catalogue.py
+	$(UV) run python tools/state_diagrams.py
+	$(UV) run python tools/requirements_doc.py
+	$(UV) run python tools/data_dictionary.py
+	$(UV) run python tools/gen_dashboards.py
+	$(UV) run python tools/ac_report.py
+
+docs-screenshots: ## Manual screenshots (docs/manual/img); run make e2e first for fresh sign-ins, make demo-scam for a case
+	$(PNPM) --filter @aurora/web exec playwright test -c playwright.docs.config.ts
 
 ac-report: ## AC traceability: docs/testing/ac-traceability.md + PROGRESS table (fails on gaps)
 	$(UV) run python tools/ac_report.py --check

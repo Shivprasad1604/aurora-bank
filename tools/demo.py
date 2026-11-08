@@ -238,8 +238,15 @@ def scam() -> None:
         raise SystemExit("priya.nair has no active external payee")
     say(f"1. a 'bank officer' tells Priya to move ₹1,80,000 to {payees[0]['display_name']}")
     say("2. she answers the safety questions: someone contacted her unexpectedly")
-    pay(priya, payees[0]["id"], 1_80_000_00, scam_answers=True)
-    say("Next: sign in as ana.analyst → Alerts & cases → the held ₹1,80,000 payment.")
+    result = pay(priya, payees[0]["id"], 1_80_000_00, scam_answers=True)
+    if result.get("status") == "HELD":
+        say("Next: sign in as ana.analyst → Alerts & cases → the held ₹1,80,000 payment.")
+    else:
+        say(
+            f"The engine decided {result.get('status')} (risk band {result.get('risk_band')}); "
+            "Ana still sees the alert under Alerts & cases. Run `make demo-reset` for a clean "
+            "customer if you want the HOLD path."
+        )
 
 
 def main() -> None:
