@@ -1,0 +1,74 @@
+# Overlay for the demo layout (ADR 0022): the whole backend runs in Docker Desktop on one PC, a
+# free Cloudflare quick tunnel exposes it, and the React app is on Vercel, which proxies /api,
+# /auth and /kc to the tunnel. Use tools/tunnel_demo.py; it writes the env file and runs:
+#   docker compose -f docker-compose.yml -f docker-compose.tunnel.yml --env-file .env.tunnel \
+#     --profile core up -d --build
+# - Keycloak lives under /kc on the Vercel origin, so the browser never sees the tunnel address and
+#   the OIDC issuer stays stable although the tunnel hostname changes on every start.
+# - Only the loopback ports below are published; the tunnel reaches the proxy on 8088.
+x-small: &small {deploy: {resources: {limits: {cpus: "1.0", memory: 768M}}}}
+
+services:
+  postgres:
+    ports: !override ["127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"]
+    deploy: {resources: {limits: {cpus: "2.0", memory: 1536M}}}
+  redis:
+    ports: !override ["127.0.0.1:6379:6379"]
+    <<: *small
+  keycloak:
+    command: ["start", "--import-realm", "--http-enabled=true", "--http-port=8080",
+              "--http-relative-path=/kc", "--proxy-headers=xforwarded",
+              "--hostname=${PBIP_APP_URL}/kc"]
+    environment:
+      KC_HOSTNAME: ${PBIP_APP_URL}/kc
+      PUBLIC_BASE_URL: ${PBIP_APP_URL}
+    ports: !override ["127.0.0.1:8081:8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /kc/health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q UP <&3"]
+    deploy: {resources: {limits: {cpus: "2.0", memory: 1280M}}}
+  mailpit:
+    # OTP and alert emails; read them at http://localhost:8025 on the PC (not exposed publicly).
+    ports: !override ["127.0.0.1:8025:8025"]
+    <<: *small
+  mlflow:
+    ports: !override ["127.0.0.1:5000:5000"]
+    <<: *small
+
+  payments-core:
+    ports: !reset []
+    <<: *small
+  payments-worker:
+    <<: *small
+  bff:
+    ports: !reset []
+    environment:
+      PUBLIC_BASE_URL: ${PBIP_APP_URL}
+      CLIENT_IP_HEADER: x-vercel-forwarded-for
+    <<: *small
+  bff-events:
+    environment:
+      PUBLIC_BASE_URL: ${PBIP_APP_URL}
+    <<: *small
+  risk-engine:
+    ports: !reset []
+    <<: *small
+  risk-worker:
+    <<: *small
+  intelligence:
+    ports: !reset []
+    deploy: {resources: {limits: {cpus: "1.0", memory: 1536M}}}
+  intel-worker:
+    <<: *small
+
+  # The SPA is on Vercel.
+  web:
+    profiles: !override ["local-only"]
+
+  proxy:
+    image: caddy:2.9-alpine
+    profiles: ["core"]
+    restart: unless-stopped
+    ports: ["127.0.0.1:8088:8088"]
+    volumes: ["../tunnel/Caddyfile:/etc/caddy/Caddyfile:ro"]
+    depends_on: [bff, keycloak]
+    <<: *small

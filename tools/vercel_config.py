@@ -27,9 +27,11 @@ PLACEHOLDER_AUTH = "https://auth.example.invalid"
 ORIGIN = re.compile(r"^https://[A-Za-z0-9.-]+$")
 
 
-def render(api: str, auth: str) -> dict[str, Any]:
+def render(api: str, auth: str | None) -> dict[str, Any]:
+    """Build vercel.json. `auth=None` means Keycloak is served under /kc on the app's own origin
+    (the PC + tunnel layout, ADR 0022): the browser then never leaves the Vercel address."""
     for name, value in (("api", api), ("auth", auth)):
-        if not ORIGIN.match(value):
+        if value is not None and not ORIGIN.match(value):
             raise SystemExit(f"--{name} must be an https origin with no path or slash: {value!r}")
     csp = "; ".join(
         [
@@ -41,7 +43,7 @@ def render(api: str, auth: str) -> dict[str, Any]:
             "font-src 'self'",
             "frame-ancestors 'none'",
             "base-uri 'self'",
-            f"form-action 'self' {auth}",
+            f"form-action 'self' {auth}" if auth else "form-action 'self'",
         ]
     )
     security = [
@@ -67,10 +69,12 @@ def render(api: str, auth: str) -> dict[str, Any]:
         "rewrites": [
             {"source": "/api/:path*", "destination": f"{api}/api/:path*"},
             {"source": "/auth/:path*", "destination": f"{api}/auth/:path*"},
+            *([] if auth else [{"source": "/kc/:path*", "destination": f"{api}/kc/:path*"}]),
             {"source": "/(.*)", "destination": "/index.html"},
         ],
         "headers": [
-            {"source": "/(.*)", "headers": security},
+            # Keycloak's pages (under /kc) carry their own CSP; ours would block its inline scripts.
+            {"source": "/(.*)" if auth else "/((?!kc/).*)", "headers": security},
             {
                 "source": "/assets/(.*)",
                 "headers": [
@@ -90,12 +94,17 @@ def main() -> None:
     ap.add_argument("--domain", help="base domain of the Oracle VM (PBIP_DOMAIN): api./auth. hosts")
     ap.add_argument("--api", default=PLACEHOLDER_API, help="public https URL of the BFF")
     ap.add_argument("--auth", default=PLACEHOLDER_AUTH, help="public https URL of Keycloak")
+    ap.add_argument(
+        "--kc-same-origin",
+        action="store_true",
+        help="Keycloak is served under /kc through --api (PC + Cloudflare tunnel layout)",
+    )
     args = ap.parse_args()
-    api, auth = args.api, args.auth
+    api, auth = args.api, (None if args.kc_same_origin else args.auth)
     if args.domain:
         api, auth = f"https://api.{args.domain}", f"https://auth.{args.domain}"
     OUT.write_text(json.dumps(render(api, auth), indent=2) + "\n", "utf-8", newline="\n")
-    sys.stdout.write(f"wrote vercel.json: /api and /auth -> {api}; sign-in at {auth}\n")
+    sys.stdout.write(f"wrote vercel.json: /api and /auth -> {api}; sign-in at {auth or '/kc'}\n")
 
 
 if __name__ == "__main__":

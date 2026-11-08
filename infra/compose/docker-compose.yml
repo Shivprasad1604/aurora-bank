@@ -120,8 +120,8 @@ services:
       DATABASE_URL: postgresql+asyncpg://pbip_app:${PBIP_APP_PASSWORD:-change-me-app}@postgres:5432/${POSTGRES_DB:-pbip}
       REDIS_URL: redis://redis:6379/0
       OIDC_ISSUER: ${OIDC_PUBLIC_ISSUER:-http://localhost:8081/realms/aurora}
-      OIDC_JWKS_URL: http://keycloak:8080/realms/aurora/protocol/openid-connect/certs
-      OIDC_TOKEN_URL: http://keycloak:8080/realms/aurora/protocol/openid-connect/token
+      OIDC_JWKS_URL: http://keycloak:8080${KC_PATH:-}/realms/aurora/protocol/openid-connect/certs
+      OIDC_TOKEN_URL: http://keycloak:8080${KC_PATH:-}/realms/aurora/protocol/openid-connect/token
       OIDC_AUDIENCE: pbip-services
       MASTER_KEY_B64: ${PBIP_MASTER_KEY_B64}
       HMAC_KEY: ${PBIP_HMAC_KEY}
@@ -169,11 +169,11 @@ services:
       CLIENT_SECRET: ${AURORA_BFF_CLIENT_SECRET:-change-me-bff-secret}
       OIDC_ISSUER: ${OIDC_PUBLIC_ISSUER:-http://localhost:8081/realms/aurora}
       OIDC_AUTH_URL: ${OIDC_PUBLIC_ISSUER:-http://localhost:8081/realms/aurora}/protocol/openid-connect/auth
-      OIDC_TOKEN_URL: http://keycloak:8080/realms/aurora/protocol/openid-connect/token
-      OIDC_LOGOUT_URL: http://keycloak:8080/realms/aurora/protocol/openid-connect/logout
-      OIDC_JWKS_URL: http://keycloak:8080/realms/aurora/protocol/openid-connect/certs
+      OIDC_TOKEN_URL: http://keycloak:8080${KC_PATH:-}/realms/aurora/protocol/openid-connect/token
+      OIDC_LOGOUT_URL: http://keycloak:8080${KC_PATH:-}/realms/aurora/protocol/openid-connect/logout
+      OIDC_JWKS_URL: http://keycloak:8080${KC_PATH:-}/realms/aurora/protocol/openid-connect/certs
       OIDC_AUDIENCE: pbip-services
-      KEYCLOAK_ADMIN_EVENTS_URL: http://keycloak:8080/admin/realms/aurora/events
+      KEYCLOAK_ADMIN_EVENTS_URL: http://keycloak:8080${KC_PATH:-}/admin/realms/aurora/events
       WORKERS_CLIENT_SECRET: ${PBIP_WORKERS_CLIENT_SECRET:-change-me-workers-secret}
       PAYMENTS_CORE_URL: http://payments-core:8001
       RISK_ENGINE_URL: http://risk-engine:8002
@@ -222,7 +222,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://pbip_app:${PBIP_APP_PASSWORD:-change-me-app}@postgres:5432/${POSTGRES_DB:-pbip}
       REDIS_URL: redis://redis:6379/0
       OIDC_ISSUER: ${OIDC_PUBLIC_ISSUER:-http://localhost:8081/realms/aurora}
-      OIDC_JWKS_URL: http://keycloak:8080/realms/aurora/protocol/openid-connect/certs
+      OIDC_JWKS_URL: http://keycloak:8080${KC_PATH:-}/realms/aurora/protocol/openid-connect/certs
       OIDC_AUDIENCE: pbip-services
       MLFLOW_TRACKING_URI: http://mlflow:5000
     ports: ["8002:8002"]
@@ -269,7 +269,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://pbip_app:${PBIP_APP_PASSWORD:-change-me-app}@postgres:5432/${POSTGRES_DB:-pbip}
       REDIS_URL: redis://redis:6379/0
       OIDC_ISSUER: ${OIDC_PUBLIC_ISSUER:-http://localhost:8081/realms/aurora}
-      OIDC_JWKS_URL: http://keycloak:8080/realms/aurora/protocol/openid-connect/certs
+      OIDC_JWKS_URL: http://keycloak:8080${KC_PATH:-}/realms/aurora/protocol/openid-connect/certs
       OIDC_AUDIENCE: pbip-services
       HMAC_KEY: ${PBIP_HMAC_KEY}
       MASTER_KEY_B64: ${PBIP_MASTER_KEY_B64}

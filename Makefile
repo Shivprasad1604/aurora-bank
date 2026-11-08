@@ -7,6 +7,8 @@ UV ?= uv
 PNPM ?= pnpm
 COMPOSE_FILE := infra/compose/docker-compose.yml
 ENV_FILE := infra/compose/.env
+SEED_ENV ?= $(ENV_FILE)
+
 export PYTHONIOENCODING := utf-8
 -include $(ENV_FILE)
 COMPOSE := docker compose -f $(COMPOSE_FILE) --env-file $(ENV_FILE)
@@ -75,10 +77,10 @@ gen-data-small: ## Generate the small dataset (150 customers, 2 months)
 
 seed: ## Generate data and load it (DB + Keycloak users); safe to rerun
 	$(UV) run pbip-gen --customers 1000 --months 6 --seed 42 --out data/out
-	$(UV) run pbip-seed --data data/out --reset
-	$(UV) run pbip-risk-seed --data data/out
+	$(UV) run pbip-seed --data data/out --reset --env-file $(SEED_ENV)
+	$(UV) run pbip-risk-seed --data data/out --env-file $(SEED_ENV)
 	$(MAKE) train-fraud
-	$(UV) run pbip-intel-seed --data data/out --reset
+	$(UV) run pbip-intel-seed --data data/out --reset --env-file $(SEED_ENV)
 	$(MAKE) index-kb
 	cd ml && $(UV) run python -m fraud.backfill --data ../data/out --model-version latest 	  --dsn postgresql://$(or $(POSTGRES_USER),pbip_admin):$(or $(POSTGRES_PASSWORD),change-me-admin)@localhost:$(or $(POSTGRES_HOST_PORT),5432)/pbip
 

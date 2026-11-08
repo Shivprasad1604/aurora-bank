@@ -1,7 +1,7 @@
 # Model card — fraud-lgbm
 
-- **Version:** fraud-lgbm-v2
-- **Data hash:** `424d15b179082721` · **Git commit:** `aedb776`
+- **Version:** fraud-lgbm-v1
+- **Data hash:** `424d15b179082721` · **Git commit:** `08528f1`
 - **Model:** LightGBM binary classifier with `scale_pos_weight`, early stopping on validation PR-AUC, isotonic calibration on the validation month.
 - **Intended use:** real-time scoring of outgoing payee transfers at Aurora Bank (simulated). Blended with rules: `max(floor, round(0.4·rule + 0.6·ml))`.
 - **Training data:** synthetic only (SPEC 19). Time-based split: months 1–4 train, month 5 validation, month 6 test.
@@ -25,7 +25,7 @@
 | rows | 5332.0000 |
 | valid_pr_auc | 0.9783 |
 | best_iteration | 56.0000 |
-| predict_latency_p99_ms | 0.8642 |
+| predict_latency_p99_ms | 0.1352 |
 
 **Gate (UC09-AC5):** recall at FPR ≤ 2% ≥ 0.80 → **PASSED**
 

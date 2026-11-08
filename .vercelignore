@@ -1,0 +1,13 @@
+.env*
+data
+models
+.venv
+node_modules
+**/node_modules
+.git
+services
+ml
+infra
+libs
+tests
+docs

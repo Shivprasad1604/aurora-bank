@@ -53,7 +53,26 @@ function useLiveStatus(id: string | null, initial: string | undefined) {
       }
     });
     es.onerror = () => es.close();
-    return () => es.close();
+    // Fallback: some proxies (for example a free Cloudflare quick tunnel) buffer event streams, so
+    // the status would arrive late. Polling the transfer every 3 s keeps the page correct anyway.
+    const poll = window.setInterval(() => {
+      void (async () => {
+        const res = await api.payments.GET("/v1/transfers/{transfer_id}", { params: { path: { transfer_id: id } } });
+        const s = res.data?.status;
+        if (!s) return;
+        setStatus(s);
+        if (TERMINAL.has(s)) {
+          window.clearInterval(poll);
+          es.close();
+          void qc.invalidateQueries({ queryKey: ["transfers"] });
+          void qc.invalidateQueries({ queryKey: ["accounts"] });
+        }
+      })();
+    }, 3000);
+    return () => {
+      window.clearInterval(poll);
+      es.close();
+    };
   }, [id, initial, qc]);
   return status;
 }

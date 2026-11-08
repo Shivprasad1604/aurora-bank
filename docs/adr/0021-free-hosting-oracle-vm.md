@@ -1,6 +1,6 @@
 # ADR 0021 — Back to Vercel + Oracle Always Free VM (zero budget)
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0022](0022-pc-cloudflare-tunnel-vercel.md) as the chosen hosting (the owner prefers to run the backend on their own PC). Files kept as an unused option.
 - **Date:** 2026-11-08
 - **Supersedes:** [ADR 0020](0020-vercel-and-render.md) as the *chosen* hosting. Re-accepts [ADR 0019](0019-vercel-frontend-and-free-vm-backend.md).
 

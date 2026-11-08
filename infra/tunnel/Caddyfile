@@ -1,0 +1,31 @@
+# Local front door for the Cloudflare quick tunnel (ADR 0022). The tunnel points at this plain-HTTP
+# listener; Vercel proxies /api, /auth and /kc here. Cloudflare terminates TLS, so Caddy does not.
+{
+	auto_https off
+	admin off
+}
+
+:8088 {
+	# Keycloak under /kc. Its admin console and master realm are never exposed.
+	@admin path /kc/admin* /kc/realms/master*
+	handle @admin {
+		respond 404
+	}
+
+	handle /kc/* {
+		reverse_proxy keycloak:8080 {
+			flush_interval -1
+		}
+	}
+
+	# Everything else is the BFF. Streams (transfer status, assistant answers) must not be
+	# buffered here; Client headers such as X-Vercel-Forwarded-For pass through untouched.
+	handle {
+		reverse_proxy bff:8080 {
+			flush_interval -1
+			transport http {
+				read_timeout 330s
+			}
+		}
+	}
+}
