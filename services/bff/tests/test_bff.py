@@ -72,6 +72,16 @@ async def test_session_cookie_attributes(harness: Any) -> None:
     assert cb.headers["location"] == "/app"
 
 
+async def test_repeated_callback_with_live_session_goes_to_the_app(harness: Any) -> None:
+    """A double-submitted sign-in must not strand a signed-in user on a JSON error."""
+    await harness.login()
+    again = await harness.client.get("/auth/callback", params={"code": "c2", "state": "used"})
+    assert again.status_code == 302 and again.headers["location"] == "/app"
+    harness.client.cookies.clear()
+    stranger = await harness.client.get("/auth/callback", params={"code": "c2", "state": "used"})
+    assert stranger.status_code == 401
+
+
 async def test_wrong_nonce_rejected(harness: Any) -> None:
     r = await harness.client.get("/auth/login")
     q = parse_qs(urlsplit(r.headers["location"]).query)

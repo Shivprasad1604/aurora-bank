@@ -272,6 +272,13 @@ def build_app(deps: Deps | None = None) -> FastAPI:
         d = d_of(request)
         raw = await d.redis.getdel(f"bff:auth:{state}")
         if raw is None:
+            # A browser can deliver the same callback twice (double-submitted code form, retry).
+            # The state is single-use, so the second request is refused; but someone who already
+            # holds a live session just goes on to the app instead of seeing an error page.
+            sid = request.cookies.get(COOKIE)
+            existing = await d.sessions.get(sid, touch=False) if sid else None
+            if existing is not None:
+                return RedirectResponse(_safe_return_to(None, existing.roles), 302)
             raise Unauthorized("login expired or invalid state; please sign in again")
         pending = json.loads(raw)
         tokens = await d.oidc.exchange(code, pending["verifier"])
