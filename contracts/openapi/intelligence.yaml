@@ -583,7 +583,19 @@ components:
               purpose: {type: string, enum: [ANALYTICS, PERSONALISATION, ASSISTANT_HISTORY]}
               granted: {type: boolean}
               updated_at: {type: [string, "null"], format: date-time}
-        history: {type: array, maxItems: 50, items: {type: object}}
+        history:
+          type: array
+          maxItems: 50
+          description: Consent changes, newest first.
+          items:
+            type: object
+            required: [purpose, granted, notice_version, granted_at]
+            properties:
+              purpose: {type: string, enum: [ANALYTICS, PERSONALISATION, ASSISTANT_HISTORY]}
+              granted: {type: boolean}
+              notice_version: {type: string}
+              granted_at: {type: string, format: date-time}
+              withdrawn_at: {type: [string, "null"], format: date-time}
     ConsentsUpdate:
       type: object
       additionalProperties: false

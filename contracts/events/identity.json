@@ -5,19 +5,60 @@
   "$defs": {
     "login": {
       "type": "object",
-      "required": ["username", "occurred_at"],
+      "required": [
+        "username",
+        "occurred_at"
+      ],
       "properties": {
-        "keycloak_sub": {"type": ["string", "null"]},
-        "username": {"type": "string"},
-        "device_id": {"type": ["string", "null"]},
-        "city": {"type": ["string", "null"]},
-        "ip_truncated": {"type": ["string", "null"], "description": "/24-truncated IPv4"},
-        "occurred_at": {"type": "string", "format": "date-time"}
+        "keycloak_sub": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "username": {
+          "type": "string"
+        },
+        "device_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "city": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ip_truncated": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "/24-truncated IPv4"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        }
       }
     },
-    "LoginSucceeded": {"$ref": "#/$defs/login"},
-    "LoginFailed": {"$ref": "#/$defs/login"},
-    "DeviceSeen": {"$ref": "#/$defs/login"},
-    "PasswordChanged": {"$ref": "#/$defs/login"}
+    "LoginSucceeded": {
+      "$ref": "#/$defs/login",
+      "description": "stream identity.logins — a customer or staff member signed in (password + TOTP); published by the BFF"
+    },
+    "LoginFailed": {
+      "$ref": "#/$defs/login",
+      "description": "stream identity.logins — a failed sign-in attempt; feeds login-risk features"
+    },
+    "DeviceSeen": {
+      "$ref": "#/$defs/login",
+      "description": "stream identity.logins — first sighting of a device for a user (new-device rule R012)"
+    },
+    "PasswordChanged": {
+      "$ref": "#/$defs/login",
+      "description": "stream identity.logins — password changed (Keycloak admin event relayed by bff-events)"
+    }
   }
 }

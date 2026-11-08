@@ -1,0 +1,241 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.aurora.example/events/fraud.json",
+  "title": "payments_core fraud-operations event payloads (streams fraud.alerts, fraud.cases)",
+  "$defs": {
+    "FraudAlertRaised": {
+      "description": "stream fraud.alerts — an alert was raised for a risky subject and attached to a case",
+      "type": "object",
+      "required": [
+        "alert_id",
+        "case_id",
+        "customer_id",
+        "subject_type",
+        "band",
+        "score",
+        "priority"
+      ],
+      "properties": {
+        "alert_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "case_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "customer_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "subject_type": {
+          "enum": [
+            "TRANSFER",
+            "PAYEE_ADD",
+            "LOGIN"
+          ]
+        },
+        "band": {
+          "enum": [
+            "ALLOW",
+            "STEP_UP",
+            "HOLD",
+            "BLOCK"
+          ]
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "priority": {
+          "enum": [
+            "MEDIUM",
+            "HIGH",
+            "CRITICAL"
+          ]
+        }
+      }
+    },
+    "AlertCustomerResponded": {
+      "description": "stream fraud.alerts — the customer answered “Was this you?” (UC10-AC1)",
+      "type": "object",
+      "required": [
+        "alert_id",
+        "response",
+        "outcome"
+      ],
+      "properties": {
+        "alert_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "response": {
+          "enum": [
+            "CONFIRMED",
+            "NOT_ME"
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "RECORDED",
+            "FROZEN",
+            "RELEASED"
+          ]
+        }
+      }
+    },
+    "AlertResolved": {
+      "description": "stream fraud.alerts — the alert was resolved when its case closed",
+      "type": "object",
+      "required": [
+        "alert_id"
+      ],
+      "properties": {
+        "alert_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "SlaBreached": {
+      "description": "stream fraud.alerts — pickup or resolution SLA missed (UC10-AC3)",
+      "type": "object",
+      "required": [
+        "alert_id",
+        "kind",
+        "priority"
+      ],
+      "properties": {
+        "alert_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "kind": {
+          "enum": [
+            "pickup",
+            "resolve"
+          ]
+        },
+        "priority": {
+          "enum": [
+            "MEDIUM",
+            "HIGH",
+            "CRITICAL"
+          ]
+        }
+      }
+    },
+    "CaseOpened": {
+      "description": "stream fraud.cases — a new case for a customer",
+      "type": "object",
+      "required": [
+        "case_id",
+        "customer_id"
+      ],
+      "properties": {
+        "case_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "customer_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "CaseActionTaken": {
+      "description": "stream fraud.cases — a case timeline event (note, action requested/executed, approval)",
+      "type": "object",
+      "required": [
+        "case_id",
+        "type",
+        "actor"
+      ],
+      "properties": {
+        "case_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "type": "string"
+        },
+        "actor": {
+          "type": "string",
+          "description": "staff subject id"
+        },
+        "payload": {
+          "type": "object",
+          "description": "event-specific details, e.g. {action, params}"
+        }
+      }
+    },
+    "CaseClosed": {
+      "description": "stream fraud.cases — case closed with an outcome; feeds fraud labels",
+      "type": "object",
+      "required": [
+        "case_id",
+        "customer_id",
+        "outcome",
+        "transfer_ids",
+        "payee_keys",
+        "closed_at"
+      ],
+      "properties": {
+        "case_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "customer_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "outcome": {
+          "enum": [
+            "GENUINE",
+            "FRAUD_ATO",
+            "SCAM_APP"
+          ]
+        },
+        "transfer_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "payee_keys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "closed_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "PayeeReported": {
+      "description": "stream fraud.cases — a beneficiary account was reported or blocked (BLOCK_PAYEE)",
+      "type": "object",
+      "required": [
+        "account_key",
+        "reports",
+        "blocked"
+      ],
+      "properties": {
+        "account_key": {
+          "type": "string",
+          "description": "<account_number_hmac>:<bank_code>; never the number"
+        },
+        "reports": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "blocked": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

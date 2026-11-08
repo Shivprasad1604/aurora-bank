@@ -512,7 +512,17 @@ export interface components {
                 /** Format: date-time */
                 updated_at?: string | null;
             }[];
-            history: Record<string, never>[];
+            /** @description Consent changes, newest first. */
+            history: {
+                /** @enum {string} */
+                purpose: "ANALYTICS" | "PERSONALISATION" | "ASSISTANT_HISTORY";
+                granted: boolean;
+                notice_version: string;
+                /** Format: date-time */
+                granted_at: string;
+                /** Format: date-time */
+                withdrawn_at?: string | null;
+            }[];
         };
         ConsentsUpdate: {
             purposes: {

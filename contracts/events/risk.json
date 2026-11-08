@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.aurora.example/events/risk.json",
+  "title": "risk_engine event payloads (stream risk.assessments)",
+  "$defs": {
+    "RiskAssessed": {
+      "description": "stream risk.assessments — one scored decision; reproducible from the stored feature snapshot and versions",
+      "type": "object",
+      "required": [
+        "assessment_id",
+        "subject_type",
+        "subject_id",
+        "customer_id",
+        "band",
+        "score",
+        "reasons",
+        "ruleset_version",
+        "model_version",
+        "created_at"
+      ],
+      "properties": {
+        "assessment_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "subject_type": {
+          "enum": [
+            "TRANSFER",
+            "PAYEE_ADD",
+            "LOGIN"
+          ]
+        },
+        "subject_id": {
+          "type": "string"
+        },
+        "customer_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "band": {
+          "enum": [
+            "ALLOW",
+            "STEP_UP",
+            "HOLD",
+            "BLOCK"
+          ]
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "code",
+              "text"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "contribution": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "ruleset_version": {
+          "type": "integer"
+        },
+        "model_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}
