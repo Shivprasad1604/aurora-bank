@@ -1,4 +1,4 @@
-"""vercel.json: API proxy order, security headers and the committed placeholder (ADR 0020)."""
+"""vercel.json: API proxy order, security headers and the committed placeholder (ADR 0021)."""
 
 from __future__ import annotations
 
@@ -63,3 +63,14 @@ def test_urls_must_be_plain_https_origins() -> None:
     ):
         with pytest.raises(SystemExit):
             _tool().render(bad, AUTH)
+
+
+def test_domain_option_derives_api_and_auth_hosts(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import sys
+
+    tool = _tool()
+    monkeypatch.setattr(tool, "OUT", tmp_path / "vercel.json")
+    monkeypatch.setattr(sys, "argv", ["vercel_config", "--domain", "203-0-113-7.sslip.io"])
+    tool.main()
+    cfg = json.loads((tmp_path / "vercel.json").read_text("utf-8"))
+    assert cfg["rewrites"][0]["destination"] == "https://api.203-0-113-7.sslip.io/api/:path*"

@@ -1,10 +1,10 @@
-"""Write vercel.json for a deployment (ADR 0020).
+"""Write vercel.json for a deployment (ADR 0021).
 
 Vercel does not substitute environment variables in rewrite destinations or headers, so the two
-backend URLs (the BFF and Keycloak, both on Render) are filled in here:
+backend URLs (the BFF and Keycloak, on the Oracle VM, or on Render) are filled in here:
 
-    uv run python tools/vercel_config.py \\
-        --api https://aurora-bff.onrender.com --auth https://aurora-keycloak.onrender.com
+    uv run python tools/vercel_config.py --domain 203-0-113-7.sslip.io        # Oracle VM
+    uv run python tools/vercel_config.py --api https://... --auth https://...  # Render (paid)
 
 The committed vercel.json carries `*.example.invalid` placeholders so a fresh clone cannot proxy
 to anything. tests/unit/test_vercel_config.py checks the rendered config and that the committed
@@ -87,13 +87,15 @@ def render(api: str, auth: str) -> dict[str, Any]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("--api", default=PLACEHOLDER_API, help="public https URL of the BFF on Render")
-    ap.add_argument(
-        "--auth", default=PLACEHOLDER_AUTH, help="public https URL of Keycloak on Render"
-    )
+    ap.add_argument("--domain", help="base domain of the Oracle VM (PBIP_DOMAIN): api./auth. hosts")
+    ap.add_argument("--api", default=PLACEHOLDER_API, help="public https URL of the BFF")
+    ap.add_argument("--auth", default=PLACEHOLDER_AUTH, help="public https URL of Keycloak")
     args = ap.parse_args()
-    OUT.write_text(json.dumps(render(args.api, args.auth), indent=2) + "\n", "utf-8", newline="\n")
-    sys.stdout.write(f"wrote vercel.json: /api and /auth -> {args.api}; sign-in at {args.auth}\n")
+    api, auth = args.api, args.auth
+    if args.domain:
+        api, auth = f"https://api.{args.domain}", f"https://auth.{args.domain}"
+    OUT.write_text(json.dumps(render(api, auth), indent=2) + "\n", "utf-8", newline="\n")
+    sys.stdout.write(f"wrote vercel.json: /api and /auth -> {api}; sign-in at {auth}\n")
 
 
 if __name__ == "__main__":

@@ -461,8 +461,15 @@ Ordered so each step leaves the repo green; the steps marked **human** need reso
 - **Residual risks added to the threat model:** the `api.` host is reachable without Vercel (so the per-IP login limit can be evaded; the Keycloak lockout and sessions still apply), a third party terminates browser TLS, and the free VM can be reclaimed.
 
 ### Hosting change — Vercel + Render (2026-11-08)
-- **Withdrawn:** the Oracle VM design (setup-vm, deploy.sh, make-env.sh, Caddy, the production compose overlay, SSH deploy workflow, blackbox probes). Local development is unchanged.
+- **Status:** kept as a paid alternative only (about $135 a month); the owner has no budget, so ADR 0021 returns to the free Oracle VM + Vercel route. The VM scripts, Caddy, the production compose overlay, the deploy workflow and blackbox probes were restored from git. Local development is unchanged.
 - **Added:** `render.yaml` (11 services, database, Key Value, three env-var groups); fixed-package Dockerfiles generated per service; `keycloak.Dockerfile` (realm baked in, pre-built) and `mailpit.Dockerfile`; `infra/render/entrypoint.py`, `bootstrap_db.py`, `keycloak-entrypoint.sh`; `make seed-hosted`; `vercel.json` now takes the two Render URLs; ADR 0020 and a rewritten deployment guide with environment tables and the cookie, redirect, CORS and HTTPS design.
 - **BFF:** refuses state-changing requests from another `Origin` (defence in depth next to CSRF; there is no CORS), configurable via `EXTRA_ALLOWED_ORIGINS`.
 - **Verified locally:** the Render glue and the database bootstrap against a throwaway pgvector Postgres (6 tests, including passwords with `/ + = ' "`, repeat runs and rotation); the Keycloak image starts from its entrypoint against a bootstrapped database, imports the realm, issues the expected issuer and allows the Vercel URL for sign-in and sign-out; the generated Dockerfiles build and run the entrypoint; the blueprint is checked for wiring, plans, secrets, public surface, connection budget (100) and stated cost (10 tests).
 - **Not verified:** everything that needs Render or Vercel itself.
+
+### Hosting change — back to Vercel + Oracle free VM (2026-11-08, ADR 0021)
+- **Why:** the owner cannot spend any money; Render for this stack is about $135 a month.
+- **Restored:** `infra/deploy/{setup-vm,deploy,make-env}.sh`, `Caddyfile`, `docker-compose.prod.yml`, the deploy workflow, blackbox and prod Prometheus template, and the VM versions of the deployment guide, runbooks, backup guide, threat model and ASVS notes.
+- **Kept from the Render work:** the BFF `Origin` check, `CLIENT_IP_HEADER`, seeders' env-file options, and `vercel_config.py` (now `--domain` or `--api/--auth`). `render.yaml` stays as an unused paid option.
+- **Needed from the owner:** GitHub repo, Oracle Always Free ARM VM (Ubuntu 22.04, ports 80/443 open, SSH key, public IP), Vercel Hobby account.
+- **Not verified:** anything on Oracle or Vercel.

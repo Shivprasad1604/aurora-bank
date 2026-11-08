@@ -1,6 +1,6 @@
 # ADR 0019 — React app on Vercel, backend on an Oracle Always Free VM
 
-- **Status:** Superseded by [ADR 0020](0020-vercel-and-render.md) (the owner chose Render over a VM). Kept for the record and for the Vercel parts it introduced.
+- **Status:** Accepted (re-accepted by [ADR 0021](0021-free-hosting-oracle-vm.md): the owner has no budget, and this is the only free option that can run the stack).
 - **Date:** 2026-11-08
 - **Supersedes:** the hosting parts of the Phase 9 plan (a VM serving everything, signed GHCR images). Local development is unchanged.
 

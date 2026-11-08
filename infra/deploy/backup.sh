@@ -6,7 +6,7 @@
 # Writes pbip-<UTC timestamp>.dump (pg_dump custom format, compressed) plus a .sha256 file, keeps
 # the newest $PBIP_BACKUP_KEEP (default 14) dumps, and — when $PBIP_BACKUP_REMOTE is set (an
 # rclone remote such as "s3:aurora-backups/pbip") — copies the dump off the host.
-# Local backup drills only (the hosted database is backed up by Render). Exit code ≠ 0 on failure.
+# Runs from the systemd timer installed by setup-vm.sh. Exit code ≠ 0 on any failure.
 set -euo pipefail
 
 DIR="${1:-${PBIP_BACKUP_DIR:-/var/backups/pbip}}"

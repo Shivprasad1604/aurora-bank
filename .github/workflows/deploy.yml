@@ -1,0 +1,43 @@
+name: deploy
+
+# ADR 0019: deploy the backend to the VM over SSH (the VM builds its own arm64 images, runs the
+# migrations, restarts services one by one, smoke-tests through Caddy and rolls back on failure).
+# The React app deploys itself: connect this repository to a Vercel project and every push to the
+# production branch builds it (vercel.json holds the proxy rules; see docs/ops/deployment.md).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to deploy (a tag or commit); use an older one to roll back"
+        required: true
+        default: "origin/main"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production # configure required reviewers on this environment
+    steps:
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          echo "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Deploy on the VM (rolls back on failure)
+        env:
+          HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+          REF: ${{ github.event.inputs.ref || github.ref_name }}
+        run: ssh "$VM_USER@$HOST" "cd /opt/pbip && infra/deploy/deploy.sh '$REF'"

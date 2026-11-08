@@ -1,6 +1,6 @@
 # ADR 0020 — React app on Vercel, backend on Render
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0021](0021-free-hosting-oracle-vm.md) as the chosen hosting (cost: the owner has no budget). The Render blueprint stays as a paid alternative.
 - **Date:** 2026-11-08
 - **Supersedes:** [ADR 0019](0019-vercel-frontend-and-free-vm-backend.md) (Oracle Always Free VM). The owner finalised Vercel + Render and asked to remove the Oracle VM, SSH and manual nginx requirements.
 

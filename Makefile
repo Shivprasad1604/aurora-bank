@@ -12,7 +12,7 @@ export PYTHONIOENCODING := utf-8
 COMPOSE := docker compose -f $(COMPOSE_FILE) --env-file $(ENV_FILE)
 PY_PACKAGES := -p pbip_common -p pbip_features -p pbip_generator -p payments_core -p bff -p risk_engine -p intelligence -p fraud -p segmentation -p recommendations
 
-.PHONY: ac-report clean dashboards demo-ato demo-reset demo-scam docs docs-screenshots down \
+.PHONY: ac-report clean dashboards demo-ato demo-reset demo-scam deploy-prod docs docs-screenshots down \
         e2e env eval-assistant eval-reco fmt gen-client gen-data gen-data-small help index-kb \
         lighthouse lint load load-prepare logs obs-check ps render-check resilience security \
         seed seed-hosted test test-cov test-live train-fraud train-segments typecheck up up-all up-infra \
@@ -174,9 +174,12 @@ docs: ## Regenerate every generated doc (authz matrix, events, state machines, r
 docs-screenshots: ## Manual screenshots (docs/manual/img); run make e2e first for fresh sign-ins, make demo-scam for a case
 	$(PNPM) --filter @aurora/web exec playwright test -c playwright.docs.config.ts
 
-vercel-config: ## Write vercel.json: make vercel-config API=https://aurora-bff.onrender.com AUTH=https://aurora-keycloak.onrender.com
-	@test -n "$(API)" -a -n "$(AUTH)" || (echo "usage: make vercel-config API=<bff url> AUTH=<keycloak url>" && exit 2)
-	$(UV) run python tools/vercel_config.py --api $(API) --auth $(AUTH)
+deploy-prod: ## On the Oracle VM: build, migrate, rolling restart, smoke test, roll back on failure (ADR 0021)
+	infra/deploy/deploy.sh $(REF)
+
+vercel-config: ## Write vercel.json: make vercel-config DOMAIN=203-0-113-7.sslip.io (or API=... AUTH=... for Render)
+	@test -n "$(DOMAIN)" -o -n "$(API)" || (echo "usage: make vercel-config DOMAIN=<PBIP_DOMAIN>  or  API=<bff url> AUTH=<keycloak url>" && exit 2)
+	$(UV) run python tools/vercel_config.py $(if $(DOMAIN),--domain $(DOMAIN),--api $(API) --auth $(AUTH))
 
 render-check: ## Validate render.yaml (service wiring, plans, secrets) without deploying
 	$(UV) run pytest -q tests/unit/test_render_blueprint.py

@@ -42,3 +42,4 @@ tests/load/.sessions.json
 tests/load/.risk.json
 tests/load/results/
 infra/render/seed.env
+infra/observability/prometheus.prod.yml
