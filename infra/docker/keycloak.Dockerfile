@@ -12,6 +12,7 @@ COPY --from=builder /opt/keycloak/ /opt/keycloak/
 # The realm uses ${AURORA_BFF_CLIENT_SECRET}, ${PBIP_WORKERS_CLIENT_SECRET} and ${PUBLIC_BASE_URL}
 # placeholders that Keycloak substitutes from the environment on import.
 COPY infra/keycloak/aurora-realm.json /opt/keycloak/data/import/aurora-realm.json
+COPY infra/keycloak/theme /opt/keycloak/themes/aurora
 COPY --chmod=0755 infra/render/keycloak-entrypoint.sh /opt/keycloak/render-entrypoint.sh
 ENV KC_DB=postgres \
     KC_HEALTH_ENABLED=true \

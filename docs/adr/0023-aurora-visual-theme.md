@@ -16,3 +16,7 @@ The first UI was correct and accessible but generic: a flat teal bar, a text-onl
 ## Consequences
 - Contrast was kept at AA by construction (white on teal/navy, slate-600 or darker on white); re-run the axe suite (`make e2e`) after any palette change.
 - Screenshots in `docs/manual/img` show the old look until recaptured.
+
+## Addendum: sign-in page and assistant (same day)
+- Keycloak's sign-in pages use a custom login theme, `infra/keycloak/theme` (`parent=keycloak.v2`, only CSS added), mounted at `/opt/keycloak/themes/aurora` (and copied in `infra/docker/keycloak.Dockerfile`). The realm file sets `loginTheme: aurora`; an already-imported realm needs `kcadm.sh update realms/aurora -s loginTheme=aurora` and a Keycloak restart, because imports skip existing realms.
+- Error boxes are left-aligned and compact, the assistant has a welcome state, and chat bubbles use the brand gradient.

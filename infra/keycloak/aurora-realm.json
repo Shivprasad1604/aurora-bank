@@ -2,6 +2,7 @@
   "realm": "aurora",
   "displayName": "Aurora Bank",
   "displayNameHtml": "<b>Aurora Bank</b>",
+  "loginTheme": "aurora",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": false,

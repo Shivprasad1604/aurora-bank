@@ -1,0 +1,126 @@
+/* Aurora Bank sign-in: same markup as keycloak.v2 (PatternFly 5), new look. */
+:root {
+  --au-teal: #0f5c63;
+  --au-deep: #0a434a;
+  --au-ink: #0b1b2b;
+  --au-grad: linear-gradient(135deg, #0f5c63 0%, #0b4a66 55%, #1d3f7a 100%);
+}
+html,
+body,
+.pf-v5-c-login {
+  min-height: 100vh;
+}
+.pf-v5-c-login {
+  background:
+    radial-gradient(900px 500px at 15% 10%, rgb(94 234 212 / 22%), transparent 60%),
+    radial-gradient(800px 500px at 90% 90%, rgb(242 165 65 / 18%), transparent 60%),
+    linear-gradient(160deg, #0a2a3a 0%, #0b4a66 55%, #0f5c63 100%) !important;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.pf-v5-c-login__container {
+  max-width: 460px;
+  margin: 0 auto;
+  padding-inline: 16px;
+}
+#kc-header-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 48px 0 24px;
+  color: #fff;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+#kc-header-wrapper::before {
+  content: "";
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235eead4'/%3E%3Cstop offset='1' stop-color='%23f2a541'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='%230a434a'/%3E%3Cpath d='M6 22c2-9 6-13 10-13s8 4 10 13' fill='none' stroke='url(%23g)' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M11 22c1.2-4.5 3-6.5 5-6.5s3.8 2 5 6.5' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' opacity='.9'/%3E%3Cpath d='M5 25.5h22' stroke='%235eead4' stroke-width='1.6' stroke-linecap='round' opacity='.7'/%3E%3C/svg%3E")
+    center / cover no-repeat;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 35%);
+}
+#kc-header-wrapper::after {
+  content: "Secure sign-in";
+  font-size: 0.85rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: rgb(255 255 255 / 75%);
+}
+.pf-v5-c-login__main {
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 35%);
+  overflow: hidden;
+}
+.pf-v5-c-login__main-header,
+.pf-v5-c-login__main-body {
+  padding-inline: 32px;
+}
+.pf-v5-c-login__main-header {
+  padding-top: 32px;
+}
+.pf-v5-c-login__main-header .pf-v5-c-title,
+#kc-page-title {
+  color: var(--au-ink);
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.pf-v5-c-login__main-body {
+  padding-bottom: 32px;
+}
+.pf-v5-c-form__label-text {
+  font-weight: 600;
+  color: var(--au-ink);
+}
+.pf-v5-c-form-control,
+.pf-v5-c-form-control input {
+  border-radius: 10px;
+}
+.pf-v5-c-form-control {
+  --pf-v5-c-form-control--BorderColor: #cbd5e1;
+  --pf-v5-c-form-control--before--BorderColor: #cbd5e1;
+  --pf-v5-c-form-control--after--BorderBottomColor: var(--au-teal);
+  --pf-v5-c-form-control--focus--after--BorderBottomColor: var(--au-teal);
+  min-height: 44px;
+}
+.pf-v5-c-button.pf-m-primary {
+  background: var(--au-grad);
+  border: none;
+  border-radius: 12px;
+  font-weight: 700;
+  min-height: 46px;
+  box-shadow: 0 6px 16px rgb(15 92 99 / 30%);
+  transition: filter 0.15s ease, transform 0.12s ease;
+}
+.pf-v5-c-button.pf-m-primary:hover,
+.pf-v5-c-button.pf-m-primary:focus {
+  background: var(--au-grad);
+  filter: brightness(1.1);
+}
+.pf-v5-c-button.pf-m-primary:active {
+  transform: translateY(1px);
+}
+.pf-v5-c-button.pf-m-control {
+  border-radius: 0 10px 10px 0;
+}
+a {
+  color: var(--au-teal);
+}
+.pf-v5-c-alert {
+  border-radius: 10px;
+}
+.pf-v5-c-login__main-footer-band {
+  background: #f1f5f9;
+}
+@media (max-width: 520px) {
+  .pf-v5-c-login__main-header,
+  .pf-v5-c-login__main-body {
+    padding-inline: 20px;
+  }
+}

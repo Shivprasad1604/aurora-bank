@@ -12,6 +12,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { Icon } from "./icons";
 import { formatMoney, type MoneyValue } from "./format";
 
 // ------------------------------------------------------------------ layout
@@ -700,10 +701,16 @@ export function ChatPanel(props: {
       </header>
       <div ref={logRef} className="chat-log" role="log" aria-live="polite" aria-relevant="additions text">
         {!props.messages.length && (
-          <p className="muted small">
-            Ask about your balances, spending, alerts or Aurora products. I can't move money — I'll link you to the
-            right page instead.
-          </p>
+          <div className="chat-welcome">
+            <span className="chat-welcome-icon">
+              <Icon name="sparkle" size={24} />
+            </span>
+            <h3>Hi, I'm Aurora</h3>
+            <p className="muted small">
+              Ask about your balances, spending, alerts or Aurora products. I can't move money — I'll link you to the
+              right page instead.
+            </p>
+          </div>
         )}
         {props.messages.map((m) => (
           <div key={m.id} className={`msg ${m.role}`}>
