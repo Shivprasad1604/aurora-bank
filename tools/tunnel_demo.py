@@ -147,7 +147,15 @@ def check_prereqs() -> list[tuple[str, bool, str]]:
 def start_tunnel() -> tuple[subprocess.Popen[str], str]:
     """Start a quick tunnel to the local proxy and return (process, public https URL)."""
     proc = subprocess.Popen(
-        ["cloudflared", "tunnel", "--no-autoupdate", "--url", f"http://localhost:{TUNNEL_PORT}"],
+        [
+            "cloudflared",
+            "tunnel",
+            "--no-autoupdate",
+            "--protocol",
+            "http2",  # TCP: survives Wi-Fi that drops QUIC's UDP
+            "--url",
+            f"http://localhost:{TUNNEL_PORT}",
+        ],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -260,20 +268,14 @@ def cmd_start(args: argparse.Namespace) -> int:
     if not wait_for(f"http://localhost:{TUNNEL_PORT}/auth/me", {401}, 300):
         sys.stderr.write("The BFF is not answering yet; run `docker compose ... logs bff`.\n")
         return 1
-    tunnel, url = start_tunnel()
-    sys.stdout.write(f"tunnel: {url}\n")
-    try:
+
+    def publish(url: str) -> None:
+        """Point vercel.json at this tunnel address and redeploy unless Vercel already has it."""
         subprocess.run(
-            [
-                sys.executable,
-                str(ROOT / "tools" / "vercel_config.py"),
-                "--api",
-                url,
-                "--kc-same-origin",
-            ],
-            check=True,
-            cwd=ROOT,
-        )
+            [sys.executable, str(ROOT / "tools" / "vercel_config.py"),
+             "--api", url, "--kc-same-origin"],
+            check=True, cwd=ROOT,
+        )  # fmt: skip
         if wait_for(f"{url}/auth/me", {401}, 90):
             sys.stdout.write("tunnel reachable from the internet.\n")
         else:
@@ -292,11 +294,30 @@ def cmd_start(args: argparse.Namespace) -> int:
             else:
                 sys.stdout.write(f"deployed, but {app}/auth/me did not answer 401; check Vercel.\n")
         else:
-            sys.stdout.write(
-                "Deploy vercel.json yourself (vercel deploy --prod), then open the app.\n"
-            )
+            sys.stdout.write("Deploy vercel.json yourself (vercel deploy --prod).\n")
+
+    tunnel, url = start_tunnel()
+    sys.stdout.write(f"tunnel: {url}\n")
+    try:
+        publish(url)
         sys.stdout.write("Leave this window open during the demo. Ctrl+C stops the tunnel.\n")
-        tunnel.wait()
+        failures = 0
+        while True:
+            time.sleep(20)
+            # A quick tunnel can lose its connection to Cloudflare while the process stays alive
+            # (error 1033/530); the only cure is a new tunnel, which has a new address.
+            if tunnel.poll() is None and wait_for(f"{url}/auth/me", {401}, 8):
+                failures = 0
+                continue
+            failures += 1
+            if failures < 3:
+                continue
+            sys.stdout.write("tunnel lost; opening a new one and redeploying...\n")
+            tunnel.terminate()
+            tunnel, url = start_tunnel()
+            sys.stdout.write(f"tunnel: {url}\n")
+            publish(url)
+            failures = 0
     except KeyboardInterrupt:
         pass
     finally:
