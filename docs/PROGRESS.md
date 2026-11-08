@@ -15,7 +15,7 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 - [x] **Phase 6 — Intelligence: analytics & recommendations:** UC11-AC1..5; UC12-AC1..6
 - [x] **Phase 7 — AI assistant:** UC08-AC2..6; AC1 with a configured provider (or FakeProvider plumbing + documented real run)
 - [x] **Phase 8 — Web app:** 8 Playwright journeys; axe 0 serious; Lighthouse thresholds; dashboard numbers = SQL reference
-- [ ] **Phase 9 — Hardening, deploy & docs:** Section 20 targets; 0 high/critical; deployed URL; demo end to end; Section 28 checklist
+- [~] **Phase 9 — Hardening, deploy & docs:** (done except human-dependent items: VM URL, CI on GitHub, VM load re-run) Section 20 targets; 0 high/critical; deployed URL; demo end to end; Section 28 checklist
 
 ## Acceptance criteria (SPEC Section 6)
 
@@ -38,7 +38,7 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 | UC04-AC9 | Money = integer minor units + currency; floats → 422 | 0 (lib), 2 (APIs) | ✅ | `test_basics.py::test_float_money_rejected_with_422`, `test_transfers.py::test_float_amount_rejected` |
 | UC09-AC1 | 8 scenario fixtures → expected band + trigger reason | 3 (rules), 4 (ML) | ✅ | `test_rules_and_fixtures.py::test_fixture_rules_band_and_trigger_reason`, `test_scoring_api.py::test_fixtures_via_api`, `test_train.py::test_full_engine_fixture_bands` |
 | UC09-AC2 | Scoring p99 < 150 ms at 50 req/s | 3 | ✅ | `test_risk_live.py::test_scoring_p99_under_150ms_at_50_rps` |
-| UC09-AC3 | Timeout/open circuit → fail-safe, `ENGINE_UNAVAILABLE` | 3 | ✅ | `test_risk_client.py::test_circuit_opens_after_5_failures_then_half_opens`, `test_risk_client.py::test_timeout_applies_failsafe`, `test_risk_live.py::test_transfer_falls_back_to_failsafe_when_engine_down` |
+| UC09-AC3 | Timeout/open circuit → fail-safe, `ENGINE_UNAVAILABLE` | 3 | ✅ | `test_resilience.py::test_risk_engine_outage_failsafe_then_deferred_scoring`, `test_risk_client.py::test_circuit_opens_after_5_failures_then_half_opens`, `test_risk_client.py::test_timeout_applies_failsafe`, `test_risk_live.py::test_transfer_falls_back_to_failsafe_when_engine_down` |
 | UC09-AC4 | Assessment fully persisted; `/explain` readable | 3 | ✅ | `test_scoring_api.py::test_assessment_persisted_and_explained` |
 | UC09-AC5 | Recall ≥ 0.80 at FPR ≤ 2%; gated training; MLflow | 4 | ✅ | `test_train.py::test_full_training_meets_gates_and_reports` |
 | UC09-AC6 | Rule activation needs backtest + supervisor; versioning; rollback | 4 | ✅ | `j8-rule-approval.spec.ts: [UC09-AC6][J8] analyst drafts a rule → backtest → submit; a supervisor approves`, `test_governance.py::test_rule_lifecycle_with_backtest_maker_checker_and_rollback` |
@@ -89,12 +89,32 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 
 - **Known environment flake (Windows/Docker Desktop):** once in several full runs, `test_100_concurrent_debits_never_negative` hit `ConnectionResetError [WinError 64]` from Docker Desktop's port forwarding while ~100 DB connections opened at once. Passes 3/3 in isolation and on rerun; not an application defect. CI on Linux is not affected. Not skipped or weakened.
 - **`pbip-risk-seed` takes ~7 min** (one Redis round trip per event). Batch/pipeline the replay in Phase 9.
-- **Prometheus metrics are per gunicorn worker** — configure multiprocess mode in Phase 9 (observability).
+- ~~Prometheus metrics are per gunicorn worker~~ — fixed in Phase 9 (multiprocess mode, worker exporters).
 
 - **UC09-AC2 (risk p99 < 150 ms at 50 req/s) currently fails on this laptop — environment, not code.** Passed at 86–125 ms in Phases 3–5; the risk path has had no code change since (one comment). On 2026-11-03 the Windows host (i5-1235U, 15 W U-series, 2 P + 8 E cores) sat at 70–98% total CPU even with the stack idle (mostly the WSL/Docker VM plus desktop apps). Server-side histograms show queueing, not slow operations: unloaded, features ≈ 3 ms, model ≈ 2 ms, rules cached. Measured in-network p99 of 0.4–3.4 s across runs. The test is not weakened. Re-measure on the Phase 9 deployment VM (dedicated CPU) and with `make load`. The investigation fixed three genuine bugs (see the Phase 7 results).
 
 - **ADR 0011 (web UI stack) needs a human decision.** SPEC §16 names Tailwind CSS + Radix UI; Phase 8 shipped CSS design tokens and native, accessible components instead (reasons in the ADR). Status "Proposed": confirm, or ask for a Tailwind/Radix migration.
-- **J4/J5 leave held payments behind:** each run of the hold journeys adds a held ₹15,000 transfer for Priya/Meera (J4 releases its own; J5 freezes, then unfreezes). They are realistic demo data. `make demo-reset` (Phase 9) will clear them.
+- **J4/J5 leave held payments behind:** each run of the hold journeys adds a held ₹15,000 transfer for Priya/Meera (J4 releases its own; J5 freezes, then unfreezes). `make demo-reset` clears them (verified: 92 held payments, 65 cases).
+
+**Phase 9 items that need the human:**
+- **VM deployment (deployed HTTPS URL, 3-week availability).** It needs a VM, DNS records for `<domain>`, `auth.`, `grafana.` and `mail.`, and a GitHub remote with the secrets `VM_HOST`, `VM_SSH_KEY` and `VM_KNOWN_HOSTS` and the `production` environment. Everything else is ready: `infra/deploy/setup-vm.sh`, `deploy.sh` (cosign verify → migrate → rolling restart → smoke → automatic rollback), the production compose with Caddy TLS + HSTS, and `docs/ops/deployment.md`.
+- **CI on GitHub (green CI, signed images, published SBOMs).** `ci.yml`, `deploy.yml` and `nightly.yml` are written but have never run, because this repository has no remote.
+- **SPEC §20 load targets that miss on this laptop:**
+  - risk-scoring p99 (581 ms vs 150 ms);
+  - transfer confirm (5.7 transfers/s with p95 10.9 s, vs 30/s with p95 < 800 ms);
+  - 200 concurrent sessions, which crashed Docker Desktop's VM twice; 100 sessions passed with 0 errors;
+  - the 2-replica scaling test, not measured.
+
+  Analysis in `docs/testing/performance-report.md`: application-tier CPU queueing on a saturated 15 W laptop, with an idle database. Re-run `make load` on the VM.
+- **Hosted-model assistant eval (UC08-AC1 with a real provider)** needs `LLM_API_KEY`. `nightly.yml` runs it automatically once the secret is set.
+- **Per-service database roles** (threat model residual risk 6) are a planned hardening; all services currently share the least-privilege `pbip_app` role.
+- **Docs still to write (SPEC §25):**
+  - LLD per service;
+  - ER diagrams and a data dictionary;
+  - Redoc HTML;
+  - ADRs for LightGBM + calibration, the rules DSL, shadow deployment, recommendation scoring, pgvector, the LLM provider abstraction and the fail-safe policy (some are covered inside ADRs 0006–0010);
+  - user manuals with Playwright screenshots;
+  - requirements, user-story and use-case documents.
 
 ## Phase log
 
@@ -363,3 +383,61 @@ Ordered so each step leaves the repo green; the steps marked **human** need reso
 7. **Demo:** `make demo-reset | demo-ato | demo-scam`, `docs/demo-script.md`.
 8. **Docs (SPEC §25):** README quick start, HLD (C4 in Mermaid), LLD per service, sequence diagrams, state machines, ER and data dictionary, event catalogue, Redoc HTML, the remaining ADRs, operational guides and user manuals with Playwright screenshots.
 9. **Final checklist (SPEC §28):** coverage thresholds, reconciliation and audit-chain verification on the full dataset, fresh-clone run.
+
+### Phase 9 — results (2026-11-08)
+
+**Delivered:**
+- **Observability:**
+  - gunicorn multiprocess metrics; workers now serve `/metrics` on :9100 (they exposed nothing before);
+  - an `obs` profile with Prometheus, Alertmanager (to Mailpit) and Grafana, with 5 generated dashboards;
+  - 9 SPEC §21 alerts, with promtool unit tests (`make obs-check`) and 9 runbooks;
+  - consistency tests: every alert has a runbook, dashboards match their generator, and every queried metric exists.
+- **Load:** k6 suites (`make load`) with paced MFA sign-in of up to 200 customers. Results are in `docs/testing/performance-report.md`:
+  - read APIs p95 47 ms ✅;
+  - recommendations p95 23–29 ms ✅;
+  - collect p95 33 ms ✅;
+  - concurrency 0 errors at 100 sessions ✅;
+  - risk p99, transfer throughput and 200 sessions are ❌ or ⚠️ on this laptop (see "Blocked / deferred").
+- **Resilience:** `make resilience` passes 3 of 3:
+  - risk outage → fail-safe, then deferred scoring;
+  - Redis restart while an event waits in the outbox → it drains, and the consumer records the transfer;
+  - network timeout → reversed and the funds returned.
+- **Security:**
+  - `make security` and `make zap`;
+  - docs in `docs/security/`: threat model, ASVS L2 checklist, LLM risks (OWASP LLM Top 10 2025), a generated and CI-checked authz matrix (83 routes), regulatory alignment, and exceptions.
+  - Final scans: bandit 0 high (6 reviewed mediums marked `# nosec`), pip-audit 0, pnpm audit 0 high/critical (2 documented extract-zip exceptions with no fix available), Semgrep 0, gitleaks 0, Trivy 0 fixable HIGH/CRITICAL in all 5 images.
+- **CI/CD:**
+  - `ci.yml`: JS gates, client-drift and authz-matrix checks, obs-check, coverage, Trivy + SBOM, signing on main, and a stack e2e + ZAP stage;
+  - `deploy.yml`: release tags, cosign verification, SSH deploy with rollback;
+  - `nightly.yml`.
+- **Deployment:**
+  - a production compose overlay (only Caddy publishes ports);
+  - a Caddyfile with TLS + HSTS (admin console blocked);
+  - `setup-vm.sh`, `deploy.sh`, `backup.sh` and `restore.sh`.
+  - Restore drill: 88 MB dump, backup 23 s, restore 29 s total, integrity checks passed.
+- **Demo:** `make demo-reset | demo-ato | demo-scam` (all three verified) and `docs/demo-script.md`.
+- **Docs:**
+  - README (≤ 5-command quick start, architecture, demo accounts);
+  - HLD (C4 + 5 sequences);
+  - state machines and an event catalogue, both generated from code or contracts and tested for staleness;
+  - deployment, configuration, support, runbooks, backup/restore and incident template.
+- **Coverage:**
+  - Python 84.5% overall and 84.5% for domain/application code (gate: `fail_under = 80`);
+  - TypeScript about 75% overall (web 71%, ui 97%, api-client 98%, analytics-sdk 80%), with per-package thresholds.
+  - Page tests render all 17 routes with hand-written fixtures.
+
+**Bugs found and fixed:**
+- **Users were logged out by concurrent token refresh** (BFF). Keycloak rotates refresh tokens. When a page's parallel requests hit the refresh window, one refresh won, the rest failed, and the session was deleted. It now uses a single-flight refresh under a Redis lock, with a regression test reproducing six concurrent requests.
+- **Every route on an included router was labelled `unknown` in metrics**, which broke the per-route dashboards and the confirm-latency alert. It now uses `scope["route"]`, with a test.
+- **The Transactions page loaded forever when accounts failed.** It now shows the error, or an empty state.
+- **MarkdownLite (assistant answers) allowed `//host` links**, which are protocol-relative and point to another site. They are now refused, with a test.
+- **The BFF decoded the ID token a second time without verification.** It now uses the verified claims (Semgrep).
+- **Ten emitted event types had no contract.** Added `fraud.json` and `risk.json` plus `SendExternalPayment`. A new test fails if code emits an uncontracted event.
+- **The consent-history contract was untyped**, which hid a field-name mismatch. It is now typed.
+- **Vulnerable dependencies:**
+  - Vitest 2 → 3 and tinypool ≥ 2.1.2 (critical);
+  - zod 3 → 4.6.6;
+  - Vite ≥ 6.4.4;
+  - basic-ftp override.
+- **Base images were missing OS security updates** (49 HIGH + 7 CRITICAL in each Python image). Updates are now applied at build time.
+- **Load-harness issues:** session expiry during paced logins, and a missing per-session OTP isolation.
