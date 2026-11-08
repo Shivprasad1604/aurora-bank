@@ -235,3 +235,30 @@ async def test_concurrent_requests_refresh_the_token_once(harness: Any, echo: An
     assert [r.status_code for r in results] == [200] * 6
     assert calls == 1
     assert await harness.deps.sessions.get(sid) is not None
+
+
+def _request(headers: dict[str, str], peer: str = "10.0.0.9") -> Any:
+    from starlette.requests import Request
+
+    scope = {
+        "type": "http",
+        "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
+        "client": (peer, 1234),
+    }
+    return Request(scope)
+
+
+def test_client_ip_uses_the_header_the_trusted_proxy_overwrites() -> None:
+    from bff.app import _client_ip
+
+    forged = {"x-forwarded-for": "6.6.6.6", "x-vercel-forwarded-for": "203.0.113.7"}
+    # Configured: the proxy-set header wins and a client-supplied X-Forwarded-For is ignored.
+    assert _client_ip(_request(forged), "x-vercel-forwarded-for") == "203.0.113.7"
+    # Configured but absent (a direct hit on the API host): the socket peer, never a forgeable
+    # header.
+    assert (
+        _client_ip(_request({"x-forwarded-for": "6.6.6.6"}), "x-vercel-forwarded-for") == "10.0.0.9"
+    )
+    # Not configured (local nginx, which sets X-Forwarded-For to the real peer): first entry.
+    assert _client_ip(_request({"x-forwarded-for": "198.51.100.4, 10.0.0.2"})) == "198.51.100.4"
+    assert _client_ip(_request({})) == "10.0.0.9"

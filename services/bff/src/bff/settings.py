@@ -21,6 +21,9 @@ class BffSettings(CommonSettings):
     session_idle_seconds: int = 15 * 60
     session_absolute_seconds: int = 8 * 3600
     cookie_secure: bool = True
+    # Header the outermost trusted proxy overwrites with the real client IP (e.g. Vercel sets
+    # x-vercel-forwarded-for). Empty: use the first X-Forwarded-For entry (local nginx).
+    client_ip_header: str | None = None
     payments_core_url: str = "http://localhost:8001"
     risk_engine_url: str = "http://localhost:8002"
     intelligence_url: str = "http://localhost:8003"

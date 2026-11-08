@@ -109,7 +109,20 @@ def build_deps(
     )
 
 
-def _client_ip(request: Request) -> str | None:
+def _client_ip(request: Request, header: str | None = None) -> str | None:
+    """The caller's address, for login rate limits and the device/risk context.
+
+    `header` names a header that the **outermost trusted proxy overwrites** (for example
+    `x-vercel-forwarded-for` behind Vercel, whose platform replaces it with the real client
+    address). Without it, the first `X-Forwarded-For` entry is used, which is only safe when the
+    proxy in front discards a client-supplied value (nginx in this repo sets it to `$remote_addr`).
+    If the named header is missing the socket peer is used, never a forgeable header.
+    """
+    if header:
+        value = request.headers.get(header)
+        if value:
+            return value.split(",")[0].strip()
+        return request.client.host if request.client else None
     fwd = request.headers.get("x-forwarded-for")
     if fwd:
         return fwd.split(",")[0].strip()
@@ -231,7 +244,7 @@ def build_app(deps: Deps | None = None) -> FastAPI:
         request: Request, return_to: Annotated[str | None, Query(max_length=200)] = None
     ) -> Response:
         d = d_of(request)
-        await d.limiter.hit(rl.LOGIN, _client_ip(request) or "unknown")
+        await d.limiter.hit(rl.LOGIN, _client_ip(request, d.settings.client_ip_header) or "unknown")
         state, nonce = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         verifier, challenge = pkce_pair()
         await d.redis.set(
@@ -274,7 +287,8 @@ def build_app(deps: Deps | None = None) -> FastAPI:
         if old_sid:
             await d.sessions.delete(old_sid)
         sid = await d.sessions.create(session)
-        ip, city = _client_ip(request), request.headers.get("x-client-city")
+        ip = _client_ip(request, d.settings.client_ip_header)
+        city = request.headers.get("x-client-city")
         await d.login_events.publish(
             "LoginSucceeded",
             sub=principal.subject,
@@ -332,7 +346,7 @@ def build_app(deps: Deps | None = None) -> FastAPI:
         headers["x-trace-id"] = getattr(request.state, "trace_id", "")
         if session.device_id:
             headers["x-device-id"] = session.device_id
-        ip = _client_ip(request)
+        ip = _client_ip(request, d.settings.client_ip_header)
         if ip:
             headers["x-client-ip"] = ip
         if city := request.headers.get("x-client-city"):
