@@ -230,3 +230,47 @@ async def test_openai_compatible_provider_converts_tool_calls() -> None:
     assert sent["messages"][3] == {"role": "tool", "tool_call_id": "c0", "content": "{}"}
     assert isinstance(events[0], ToolCall) and events[0].name == "get_accounts_and_balances"
     assert isinstance(events[-1], Done) and events[-1].tokens_in == 12
+
+
+@respx.mock
+async def test_openai_compatible_passes_thought_signatures_back() -> None:
+    """Gemini 3 needs the signature it returned with a function call sent back on the next turn."""
+    sig = {"google": {"thought_signature": "abc123"}}
+    first = respx.post("http://llm.test/v1/chat/completions").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "c1",
+                                    "type": "function",
+                                    "function": {"name": "x", "arguments": "{}"},
+                                    "extra_content": sig,
+                                }
+                            ],
+                        }
+                    }
+                ]
+            },
+        )
+    )
+    p = OpenAICompatibleProvider("http://llm.test/v1", "gemini")
+    events = [e async for e in p.stream_chat("sys", [{"role": "user", "content": "hi"}], [])]
+    done = events[-1]
+    assert isinstance(done, Done) and done.assistant_content[0]["extra_content"] == sig
+    first.mock(return_value=httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]}))
+    history = [
+        {"role": "user", "content": "hi"},
+        {"role": "assistant", "content": done.assistant_content},
+        {
+            "role": "user",
+            "content": [{"type": "tool_result", "tool_use_id": "c1", "content": "{}"}],
+        },
+    ]
+    _ = [e async for e in p.stream_chat("sys", history, [])]
+    sent = json.loads(first.calls[-1].request.content)
+    assert sent["messages"][2]["tool_calls"][0]["extra_content"] == sig

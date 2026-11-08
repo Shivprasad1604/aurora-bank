@@ -36,3 +36,14 @@ Set-up is in [deployment.md](deployment.md). Demo scripts for the story itself (
 ## After the demo
 - [ ] Double-click **demo-stop.bat** (stops the tunnel and containers; data is kept).
 - [ ] Optionally quit Docker Desktop to free memory.
+
+## Optional: a real language model for the assistant (Google AI Studio)
+The demo defaults to the built-in fake model. To use Gemini instead, put these in `infra/compose/.env.tunnel` (git-ignored; never paste the key into chat or commit it), then run `demo-start.bat`:
+
+```
+LLM_PROVIDER=openai-compatible
+LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+LLM_MODEL=gemini-3.5-flash
+LLM_API_KEY=<your AI Studio key>
+```
+Model names change: `gemini-2.5-flash` already refuses new keys. List what your key can use with `GET https://generativelanguage.googleapis.com/v1beta/openai/models`. The model must support function calling. Answers take about 4-5 s, well under Vercel's 120 s proxy limit. Only synthetic data is sent, and personal data is redacted before any model call. Free-tier prompts may be used by Google to improve its products, so use synthetic data only.

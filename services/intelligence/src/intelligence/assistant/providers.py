@@ -118,7 +118,7 @@ class OpenAICompatibleProvider:
         self._url = base_url.rstrip("/") + "/chat/completions"
         self.model = model
         self._key = api_key
-        self._http = client or httpx.AsyncClient(timeout=20.0)
+        self._http = client or httpx.AsyncClient(timeout=60.0)
 
     @staticmethod
     def _convert(system: str, messages: list[Message]) -> list[dict[str, Any]]:
@@ -133,11 +133,18 @@ class OpenAICompatibleProvider:
             if m["role"] == "assistant":
                 msg: dict[str, Any] = {"role": "assistant", "content": "\n".join(texts) or None}
                 if calls:
+                    # Gemini 3 (via its OpenAI-compatible API) returns a thought signature with
+                    # each function call and rejects the next request unless it is sent back.
                     msg["tool_calls"] = [
                         {
                             "id": c["id"],
                             "type": "function",
                             "function": {"name": c["name"], "arguments": json.dumps(c["input"])},
+                            **(
+                                {"extra_content": c["extra_content"]}
+                                if c.get("extra_content")
+                                else {}
+                            ),
                         }
                         for c in calls
                     ]
@@ -185,9 +192,15 @@ class OpenAICompatibleProvider:
                 args = json.loads(c["function"]["arguments"] or "{}")
             except json.JSONDecodeError:
                 args = {"__invalid__": True}
-            content.append(
-                {"type": "tool_use", "id": c["id"], "name": c["function"]["name"], "input": args}
-            )
+            block: dict[str, Any] = {
+                "type": "tool_use",
+                "id": c["id"],
+                "name": c["function"]["name"],
+                "input": args,
+            }
+            if c.get("extra_content"):
+                block["extra_content"] = c["extra_content"]
+            content.append(block)
             yield ToolCall(c["id"], c["function"]["name"], args)
         usage = data.get("usage") or {}
         yield Done(
