@@ -4,7 +4,7 @@ Set-up is in [deployment.md](deployment.md). Demo scripts for the story itself (
 
 ## The day before
 - [ ] Windows is plugged in and sleep is off (Settings → Power: never sleep while plugged in). Do not let the PC hibernate mid-demo.
-- [ ] Docker Desktop is allowed enough memory (6 GB or more) and nothing heavy is running.
+- [ ] Docker Desktop is allowed enough memory (6 GB or more) and nothing heavy is running. Close browsers and other heavy apps: with under about 3 GB of free RAM on a 16 GB PC, Docker stops answering.
 - [ ] `python tools/tunnel_demo.py check` shows no `MISSING`.
 - [ ] Authenticator app on your phone has the demo user's TOTP secret (from `infra/keycloak/dev-credentials.md`).
 - [ ] Full rehearsal done once with `demo-start.bat` (below) on the network you will use. College Wi-Fi may block `trycloudflare.com`; if so, use your phone's hotspot.

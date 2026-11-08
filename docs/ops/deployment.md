@@ -60,7 +60,7 @@ You do **not** need a domain, a Cloudflare account, a GitHub repo or a card.
 2. **Create the Vercel project and fix its name** (the URL must stay the same forever; Keycloak is configured with it):
    ```powershell
    vercel login
-   vercel link          # create a new project, e.g. aurora-bank  ->  https://aurora-bank.vercel.app
+   vercel link          # create a new project, e.g. aurora-bank  ->  https://aurora-bank.vercel.app (Vercel drops underscores: barclays_aura became barclaysaura.vercel.app)
    ```
    If the name is taken Vercel appends letters; use the exact URL shown in the project's **Domains** list.
 3. **Generate the secrets** with that exact URL (no trailing slash):
