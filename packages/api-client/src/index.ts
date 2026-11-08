@@ -64,6 +64,18 @@ export function setCsrfToken(token: string | null): void {
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
+/**
+ * Returns a fresh CSRF token (re-reading /auth/me), or null when there is no session any more.
+ * A tab keeps the token it loaded with; signing in again elsewhere changes the session's token,
+ * so the first write from the old tab is refused. One refresh and retry fixes that.
+ */
+let csrfRefresher: (() => Promise<string | null>) | null = null;
+export function setCsrfRefresher(fn: (() => Promise<string | null>) | null): void {
+  csrfRefresher = fn;
+}
+/** The buffered body of each request we sent, so a refused write can be replayed once. */
+const sentBodies = new WeakMap<Request, ArrayBuffer | undefined>();
+
 function middleware(service: Service): Middleware {
   return {
     async onRequest({ request }) {
@@ -74,15 +86,38 @@ function middleware(service: Service): Middleware {
       // Buffer the (small JSON) body: a streamed request body makes Chrome require HTTP/2
       // (ERR_ALPN_NEGOTIATION_FAILED on plain HTTP/1.1).
       const body = request.body ? await request.clone().arrayBuffer() : undefined;
-      return new Request(url.toString(), {
+      const sentBody = body && body.byteLength ? body : undefined;
+      const outgoing = new Request(url.toString(), {
         method: request.method,
         headers,
-        body: body && body.byteLength ? body : undefined,
+        body: sentBody,
         credentials: "same-origin",
         signal: request.signal,
       });
+      sentBodies.set(outgoing, sentBody);
+      return outgoing;
     },
-    async onResponse({ response }) {
+    async onResponse({ request, response: first }) {
+      let response = first;
+      if (response.status === 403 && MUTATING.has(request.method) && csrfRefresher && sentBodies.has(request)) {
+        const text = await response.clone().text();
+        if (/CSRF/i.test(text)) {
+          const fresh = await csrfRefresher().catch(() => null);
+          if (fresh) {
+            setCsrfToken(fresh);
+            const headers = new Headers(request.headers);
+            headers.set("X-CSRF-Token", fresh);
+            // Same Idempotency-Key header (kept in `headers`), so a payment cannot be doubled.
+            response = await fetch(request.url, {
+              method: request.method,
+              headers,
+              body: sentBodies.get(request),
+              credentials: "same-origin",
+              signal: request.signal,
+            });
+          }
+        }
+      }
       if (response.ok) return response;
       let body: Record<string, unknown> = {};
       try {

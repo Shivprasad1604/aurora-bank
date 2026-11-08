@@ -1,4 +1,4 @@
-import { ApiError, createApi, setCsrfToken, type Api } from "@aurora/api-client";
+import { ApiError, createApi, setCsrfRefresher, setCsrfToken, type Api } from "@aurora/api-client";
 import { Analytics, bffTransport } from "@aurora/analytics-sdk";
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
@@ -38,6 +38,13 @@ async function fetchMe(): Promise<Me | null> {
   setCsrfToken(me.csrf_token);
   return me;
 }
+
+// A refused write (stale CSRF token after signing in elsewhere) re-reads the session once.
+setCsrfRefresher(async () => {
+  const me = await fetchMe();
+  queryClient.setQueryData(["me"], me);
+  return me?.csrf_token ?? null;
+});
 
 export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: fetchMe, staleTime: 5 * 60_000 });

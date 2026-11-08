@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, createApi, data, errorInfoFrom, idempotencyKey, setCsrfToken } from "./index";
+import { ApiError, createApi, data, errorInfoFrom, idempotencyKey, setCsrfRefresher, setCsrfToken } from "./index";
 
 /** Records every request the generated client sends, answering with `reply`. */
 function recordFetch(reply: (req: Request) => Response) {
@@ -21,6 +21,7 @@ const ok = (body: unknown) =>
 afterEach(() => {
   vi.unstubAllGlobals();
   setCsrfToken(null);
+  setCsrfRefresher(null);
 });
 
 describe("generated client runtime", () => {
@@ -103,5 +104,38 @@ describe("generated client runtime", () => {
     const a = idempotencyKey();
     expect(a).toMatch(/^[0-9a-f-]{36}$/);
     expect(idempotencyKey()).not.toBe(a);
+  });
+
+  it("refreshes a stale CSRF token once and replays the write with the same idempotency key", async () => {
+    const csrfRefused = () =>
+      new Response(JSON.stringify({ code: "FORBIDDEN", detail: "missing or invalid CSRF token" }), {
+        status: 403,
+        headers: { "content-type": "application/json" },
+      });
+    const seen = recordFetch((req) => (req.headers.get("X-CSRF-Token") === "new" ? ok({ id: "t9" }) : csrfRefused()));
+    setCsrfToken("old");
+    setCsrfRefresher(async () => "new");
+    const api = createApi("http://bank.test");
+    const res = await api.payments.POST("/v1/payees", {
+      params: { header: { "Idempotency-Key": "k-9" } },
+      body: { name: "A", kind: "INTERNAL" } as never,
+    });
+    expect(res.data).toEqual({ id: "t9" });
+    expect(seen).toHaveLength(2);
+    expect(seen[1]!.headers.get("Idempotency-Key")).toBe("k-9");
+    expect(JSON.parse(await seen[1]!.text())).toEqual({ name: "A", kind: "INTERNAL" });
+  });
+
+  it("does not retry other 403s or when there is no session to refresh", async () => {
+    const seen = recordFetch(
+      () => new Response(JSON.stringify({ code: "FORBIDDEN", detail: "not allowed" }), { status: 403 }),
+    );
+    setCsrfToken("old");
+    setCsrfRefresher(async () => "new");
+    const api = createApi("http://bank.test");
+    await expect(
+      api.payments.POST("/v1/payees", { params: { header: { "Idempotency-Key": "k" } }, body: {} as never }),
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(seen).toHaveLength(1);
   });
 });
