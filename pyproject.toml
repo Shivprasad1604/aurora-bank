@@ -91,3 +91,7 @@ testpaths = ["libs", "data/generator", "services", "ml/tests", "tests/unit", "te
 branch = true
 source = ["libs", "data/generator/src", "services"]
 omit = ["**/tests/**"]
+
+[tool.coverage.report]
+# SPEC §20: ≥ 80% domain/application, ≥ 70% overall (measured 84.5% for both on 2026-11-08).
+fail_under = 80

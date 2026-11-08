@@ -1,0 +1,122 @@
+# Production overlay for the single VM (SPEC §24):
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file /opt/pbip/.env \
+#     --profile core --profile obs up -d
+# - Images: signed releases from GHCR (deploy.yml verifies them with cosign before pulling).
+# - Only Caddy publishes ports (80/443, TLS + HSTS). Every other host port is removed.
+# - ENV=prod: the dev OTP inbox and dev routes are off; web is built with VITE_ENV=prod.
+# - Resource limits sized for a 4 vCPU / 16 GB VM.
+x-limits: &small {deploy: {resources: {limits: {cpus: "0.5", memory: 512M}}}}
+x-medium: &medium {deploy: {resources: {limits: {cpus: "1.0", memory: 1G}}}}
+
+services:
+  postgres:
+    ports: !reset []
+    deploy: {resources: {limits: {cpus: "1.5", memory: 4G}}}
+  redis:
+    ports: !reset []
+    <<: *small
+  keycloak:
+    # Production mode behind Caddy (TLS terminates at the proxy).
+    command: ["start", "--import-realm", "--http-enabled=true", "--http-port=8080",
+              "--proxy-headers=xforwarded", "--hostname=https://auth.${PBIP_DOMAIN}"]
+    ports: !reset []
+    <<: *medium
+  mailpit:
+    # Demo-only SMTP sink so OTP and alert emails can be read during the demo
+    # (https://mail.<domain>, basic auth in Caddy). Replace with a real SMTP relay for real users.
+    ports: !reset []
+    <<: *small
+  mlflow:
+    ports: !reset []
+    <<: *small
+
+  payments-core-migrate:
+    image: ghcr.io/${GHCR_OWNER}/pbip-payments-core:${PBIP_TAG}
+    pull_policy: always
+  payments-core:
+    image: ghcr.io/${GHCR_OWNER}/pbip-payments-core:${PBIP_TAG}
+    pull_policy: always
+    ports: !reset []
+    <<: *medium
+  payments-worker:
+    image: ghcr.io/${GHCR_OWNER}/pbip-payments-core:${PBIP_TAG}
+    pull_policy: always
+    <<: *small
+  bff:
+    image: ghcr.io/${GHCR_OWNER}/pbip-bff:${PBIP_TAG}
+    pull_policy: always
+    ports: !reset []
+    <<: *small
+  bff-events:
+    image: ghcr.io/${GHCR_OWNER}/pbip-bff:${PBIP_TAG}
+    pull_policy: always
+    <<: *small
+  risk-engine-migrate:
+    image: ghcr.io/${GHCR_OWNER}/pbip-risk-engine:${PBIP_TAG}
+    pull_policy: always
+  risk-engine:
+    image: ghcr.io/${GHCR_OWNER}/pbip-risk-engine:${PBIP_TAG}
+    pull_policy: always
+    ports: !reset []
+    <<: *medium
+  risk-worker:
+    image: ghcr.io/${GHCR_OWNER}/pbip-risk-engine:${PBIP_TAG}
+    pull_policy: always
+    <<: *small
+  intelligence-migrate:
+    image: ghcr.io/${GHCR_OWNER}/pbip-intelligence:${PBIP_TAG}
+    pull_policy: always
+  intelligence:
+    image: ghcr.io/${GHCR_OWNER}/pbip-intelligence:${PBIP_TAG}
+    pull_policy: always
+    ports: !reset []
+    deploy: {resources: {limits: {cpus: "1.0", memory: 2G}}}
+  intel-worker:
+    image: ghcr.io/${GHCR_OWNER}/pbip-intelligence:${PBIP_TAG}
+    pull_policy: always
+    <<: *small
+  web:
+    image: ghcr.io/${GHCR_OWNER}/pbip-web:${PBIP_TAG}
+    pull_policy: always
+    build: !reset null
+    ports: !reset []
+    <<: *small
+
+  prometheus:
+    ports: !reset []
+    volumes:
+      - ../observability/prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro
+      - ../observability/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
+      - promdata:/prometheus
+  alertmanager:
+    ports: !reset []
+  grafana:
+    ports: !reset []
+    environment:
+      GF_SERVER_ROOT_URL: https://grafana.${PBIP_DOMAIN}
+
+  # Availability probe (SPEC §20: 99.5% over the final 3 weeks): probes the public URL.
+  blackbox:
+    image: prom/blackbox-exporter:v0.25.0
+    profiles: ["obs"]
+    restart: unless-stopped
+    <<: *small
+
+  caddy:
+    image: caddy:2.9-alpine
+    profiles: ["core"]
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      PBIP_DOMAIN: ${PBIP_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+      MAIL_BASIC_AUTH_HASH: ${MAIL_BASIC_AUTH_HASH}
+    volumes:
+      - ../deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on: [web, keycloak]
+
+volumes:
+  caddydata:
+  caddyconfig:

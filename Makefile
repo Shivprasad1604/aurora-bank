@@ -13,7 +13,7 @@ COMPOSE := docker compose -f $(COMPOSE_FILE) --env-file $(ENV_FILE)
 PY_PACKAGES := -p pbip_common -p pbip_features -p pbip_generator -p payments_core -p bff -p risk_engine -p intelligence -p fraud -p segmentation -p recommendations
 
 .PHONY: help env up up-infra up-all down logs ps lint fmt typecheck test test-live test-cov seed \
-        gen-data gen-data-small fixtures clean eval-reco train-segments train-fraud ac-report index-kb eval-assistant \n        gen-client e2e lighthouse obs-check dashboards load load-prepare resilience
+        gen-data gen-data-small fixtures clean eval-reco train-segments train-fraud ac-report index-kb eval-assistant \n        gen-client e2e lighthouse obs-check dashboards load load-prepare resilience \n        demo-reset demo-ato demo-scam security zap
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-18s %s\n",$$1,$$2}'
@@ -117,15 +117,40 @@ load-prepare: ## Sign in 200 seeded customers for k6 (writes git-ignored session
 
 load: load-prepare ## k6 suites for SPEC §20 (needs make up + make seed); results in tests/load/results
 	@mkdir -p tests/load/results
-	-MSYS_NO_PATHCONV=1 $(K6) risk.js
+	@# Suites keep running when one misses its threshold, so every result is recorded.
+	@# Order: sessions idle out after 15 min, and the service token is short-lived.
+	-MSYS_NO_PATHCONV=1 $(K6) concurrency.js
+	-MSYS_NO_PATHCONV=1 $(K6) transfers.js
 	-MSYS_NO_PATHCONV=1 $(K6) read_apis.js
 	-MSYS_NO_PATHCONV=1 $(K6) collect.js
-	-MSYS_NO_PATHCONV=1 $(K6) transfers.js
-	-MSYS_NO_PATHCONV=1 $(K6) concurrency.js
+	$(UV) run python tests/load/prepare.py --risk-only
+	-MSYS_NO_PATHCONV=1 $(K6) risk.js
 	@rm -f tests/load/.sessions.json tests/load/.risk.json
 
 resilience: ## Scripted container stop/start: risk outage, Redis restart, network timeouts
 	$(UV) run pytest tests/resilience -m live -p no:cacheprovider -v
+
+demo-reset: ## Demo stack: reject held payments, unfreeze, close small cases, network defaults
+	$(UV) run python tools/demo.py reset
+
+demo-ato: ## Demo: account takeover for vikram.singh (new device → new payee → large payment)
+	$(UV) run python tools/demo.py ato
+
+demo-scam: ## Demo: scam payment for priya.nair (₹1,80,000, safety answers → HOLD)
+	$(UV) run python tools/demo.py scam
+
+security: ## SAST, SCA, secrets, image scan (HIGH/CRITICAL fail) and the authz/IDOR suites
+	$(UV) run bandit -q -ll -r libs/pbip_common/src libs/pbip_features/src services/payments_core/src services/risk_engine/src services/intelligence/src services/bff/src data/generator/src
+	$(UV) export --frozen --no-hashes --format requirements-txt --no-emit-workspace > .pip-audit-req.txt
+	$(UV) run pip-audit -r .pip-audit-req.txt --strict; status=$$?; rm -f .pip-audit-req.txt; exit $$status
+	$(PNPM) audit --audit-level high
+	MSYS_NO_PATHCONV=1 docker run --rm -v "$(CURDIR):/src" semgrep/semgrep:1.99.0 semgrep scan --config p/python --config p/typescript --config p/secrets --error --quiet /src
+	MSYS_NO_PATHCONV=1 docker run --rm -v "$(CURDIR):/repo" zricethezav/gitleaks:v8.21.2 detect --source /repo --no-banner
+	for i in payments-core risk-engine intelligence bff web; do 	  MSYS_NO_PATHCONV=1 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.1 	    image --quiet --scanners vuln --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed pbip/$$i:dev || exit 1; 	done
+	$(UV) run pytest -q -k "authz or idor or isolation or scoping or csrf"
+
+zap: ## ZAP baseline (passive) against http://localhost:8000; report in infra/zap/zap-report.html
+	MSYS_NO_PATHCONV=1 docker run --rm --add-host host.docker.internal:host-gateway 	  -v "$(CURDIR)/infra/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable 	  zap-baseline.py -t http://host.docker.internal:8000 -c zap-baseline.conf -r zap-report.html -I
 
 ac-report: ## AC traceability: docs/testing/ac-traceability.md + PROGRESS table (fails on gaps)
 	$(UV) run python tools/ac_report.py --check

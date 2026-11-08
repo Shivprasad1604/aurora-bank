@@ -1,0 +1,40 @@
+# TLS (automatic ACME certificates) and security headers for the VM. Domains:
+#   {$PBIP_DOMAIN}          web app (nginx → BFF)
+#   auth.{$PBIP_DOMAIN}     Keycloak (login + MFA)
+#   grafana.{$PBIP_DOMAIN}  dashboards (Grafana login)
+#   mail.{$PBIP_DOMAIN}     demo mailbox (basic auth)
+{
+	email {$ACME_EMAIL}
+}
+
+(hsts) {
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	header -Server
+}
+
+{$PBIP_DOMAIN} {
+	import hsts
+	encode gzip
+	reverse_proxy web:8000
+}
+
+auth.{$PBIP_DOMAIN} {
+	import hsts
+	# The Keycloak admin console is not exposed publicly (use an SSH tunnel).
+	@admin path /admin* /realms/master*
+	respond @admin 404
+	reverse_proxy keycloak:8080
+}
+
+grafana.{$PBIP_DOMAIN} {
+	import hsts
+	reverse_proxy grafana:3000
+}
+
+mail.{$PBIP_DOMAIN} {
+	import hsts
+	basic_auth {
+		demo {$MAIL_BASIC_AUTH_HASH}
+	}
+	reverse_proxy mailpit:8025
+}

@@ -1,0 +1,87 @@
+name: nightly
+
+# SPEC §23: full Playwright (journeys + every-page axe + dashboard = SQL), k6 suites, ZAP
+# authenticated scan, full ML training with gates, drift job, resilience tests, and the
+# real-provider assistant eval when an API key is configured. Runs at 02:30 IST (21:00 UTC).
+on:
+  schedule:
+    - cron: "0 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      HAS_LLM_KEY: ${{ secrets.LLM_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+        with: {enable-cache: true}
+      - run: uv sync --frozen
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20, cache: pnpm}
+      - run: pnpm install --frozen-lockfile
+
+      - name: Start the stack (core + obs) and seed the full dataset with gated training
+        run: |
+          cp infra/compose/.env.example infra/compose/.env
+          make up-all
+          make seed
+
+      - name: Live smoke
+        run: make test-live
+
+      - name: Playwright (all journeys, axe on every page, dashboard numbers = SQL)
+        run: |
+          pnpm --filter @aurora/web exec playwright install --with-deps chromium
+          make e2e
+
+      - name: Lighthouse thresholds
+        run: make lighthouse
+
+      - name: k6 suites (SPEC §20)
+        run: make load
+
+      - name: Resilience (risk outage, Redis restart, network timeouts)
+        run: make resilience
+
+      - name: Drift job
+        run: >-
+          docker compose -f infra/compose/docker-compose.yml --env-file infra/compose/.env
+          exec -T risk-worker python -m risk_engine.workers drift
+
+      - name: ZAP authenticated scan
+        run: |
+          uv run python tests/load/prepare.py --users 1
+          cookie=$(python -c "import json;print(json.load(open('tests/load/.sessions.json'))[0]['cookie'])")
+          docker run --rm --network host -v "$PWD/infra/zap:/zap/wrk:rw" \
+            -e ZAP_AUTH_HEADER=Cookie -e ZAP_AUTH_HEADER_VALUE="$cookie" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-full-scan.py -t http://localhost:8000/app -c zap-baseline.conf -r zap-full-report.html -I
+          rm -f tests/load/.sessions.json
+
+      - name: Assistant eval with the hosted provider (if a key is configured)
+        if: env.HAS_LLM_KEY == 'true'
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: |
+          sed -i "s/^LLM_PROVIDER=.*/LLM_PROVIDER=anthropic/; s/^LLM_API_KEY=.*/LLM_API_KEY=$LLM_API_KEY/" infra/compose/.env
+          docker compose -f infra/compose/docker-compose.yml --env-file infra/compose/.env --profile core up -d --wait intelligence
+          make eval-assistant
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-reports
+          path: |
+            tests/load/results/
+            apps/web/playwright-report/
+            apps/web/lighthouse-report/
+            infra/zap/*.html
+            docs/testing/assistant-eval.md
+            ml/fraud/model_card.md
