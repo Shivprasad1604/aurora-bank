@@ -274,3 +274,47 @@ async def test_openai_compatible_passes_thought_signatures_back() -> None:
     _ = [e async for e in p.stream_chat("sys", history, [])]
     sent = json.loads(first.calls[-1].request.content)
     assert sent["messages"][2]["tool_calls"][0]["extra_content"] == sig
+
+
+@respx.mock
+async def test_openai_compatible_retries_rate_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    waits: list[float] = []
+
+    async def fake_sleep(s: float) -> None:
+        waits.append(s)
+
+    monkeypatch.setattr("intelligence.assistant.providers.asyncio.sleep", fake_sleep)
+    route = respx.post("http://llm.test/v1/chat/completions").mock(
+        side_effect=[
+            httpx.Response(429, headers={"retry-after": "3"}),
+            httpx.Response(503),
+            httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]}),
+        ]
+    )
+    p = OpenAICompatibleProvider("http://llm.test/v1", "m")
+    events = [e async for e in p.stream_chat("sys", [{"role": "user", "content": "hi"}], [])]
+    assert route.call_count == 3 and waits == [3.0, 4.0]
+    assert any(isinstance(e, TextDelta) and e.text == "ok" for e in events)
+
+
+@respx.mock
+async def test_openai_compatible_does_not_retry_client_errors() -> None:
+    route = respx.post("http://llm.test/v1/chat/completions").mock(return_value=httpx.Response(400))
+    p = OpenAICompatibleProvider("http://llm.test/v1", "m")
+    with pytest.raises(httpx.HTTPStatusError):
+        _ = [e async for e in p.stream_chat("sys", [{"role": "user", "content": "hi"}], [])]
+    assert route.call_count == 1
+
+
+@respx.mock
+async def test_openai_compatible_does_not_retry_a_daily_quota() -> None:
+    body = {
+        "error": {"details": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}
+    }
+    route = respx.post("http://llm.test/v1/chat/completions").mock(
+        return_value=httpx.Response(429, json=body)
+    )
+    p = OpenAICompatibleProvider("http://llm.test/v1", "m")
+    with pytest.raises(httpx.HTTPStatusError):
+        _ = [e async for e in p.stream_chat("sys", [{"role": "user", "content": "hi"}], [])]
+    assert route.call_count == 1

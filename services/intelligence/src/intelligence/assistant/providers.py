@@ -8,6 +8,7 @@ append them unchanged within a turn (required for thinking blocks on current Cla
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from collections.abc import AsyncIterator
@@ -111,6 +112,9 @@ class OpenAICompatibleProvider:
     Ollama). Non-streaming request; the orchestrator streams the checked answer itself."""
 
     name = "openai-compatible"
+    MAX_ATTEMPTS = 4
+    RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
+    MAX_WAIT_S = 20.0
 
     def __init__(
         self, base_url: str, model: str, api_key: str = "", client: httpx.AsyncClient | None = None
@@ -158,6 +162,28 @@ class OpenAICompatibleProvider:
                     out.append({"role": "user", "content": "\n".join(texts)})
         return out
 
+    async def _post_with_retry(
+        self, body: dict[str, Any], headers: dict[str, str]
+    ) -> httpx.Response:
+        """POST, retrying rate limits (429) and brief provider outages (5xx) a few times.
+
+        Free-tier hosted models rate-limit bursts; waiting a moment is better than telling a
+        customer the assistant is unavailable. Honours Retry-After (capped), else backs off.
+        """
+        for attempt in range(1, self.MAX_ATTEMPTS + 1):
+            r = await self._http.post(self._url, json=body, headers=headers)
+            # A daily quota does not clear in seconds, so retrying would only burn the demo's time.
+            daily = r.status_code == 429 and "PerDay" in r.text
+            if r.status_code not in self.RETRY_STATUS or daily or attempt == self.MAX_ATTEMPTS:
+                r.raise_for_status()
+                return r
+            try:
+                wait = float(r.headers.get("retry-after", ""))
+            except ValueError:
+                wait = 2.0 * attempt
+            await asyncio.sleep(min(wait, self.MAX_WAIT_S))
+        raise AssertionError("unreachable")  # pragma: no cover
+
     async def stream_chat(
         self, system: str, messages: list[Message], tools: list[Tool], max_tokens: int = 2048
     ) -> AsyncIterator[Event]:
@@ -178,8 +204,7 @@ class OpenAICompatibleProvider:
             ],
         }
         headers = {"Authorization": f"Bearer {self._key}"} if self._key else {}
-        r = await self._http.post(self._url, json=body, headers=headers)
-        r.raise_for_status()
+        r = await self._post_with_retry(body, headers)
         data = r.json()
         choice = data["choices"][0]
         msg = choice["message"]
