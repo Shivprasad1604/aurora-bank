@@ -1,6 +1,6 @@
 import { Skeleton } from "@aurora/ui";
 import { lazy, Suspense, type ReactNode } from "react";
-import { createBrowserRouter, Navigate } from "react-router-dom";
+import { createBrowserRouter, Navigate, type RouteObject } from "react-router-dom";
 import { CustomerLayout } from "./customer/Layout";
 import { STAFF_ROLES, useMe, loginUrl } from "./lib/session";
 import { OpsLayout } from "./ops/Layout";
@@ -24,7 +24,8 @@ function Landing() {
   return <Navigate to={me.data.roles.includes("CUSTOMER") ? "/app" : "/ops"} replace />;
 }
 
-export const router = createBrowserRouter([
+/** The route table (also mounted in a memory router by the page tests). */
+export const routes: RouteObject[] = [
   { path: "/", element: <Landing /> },
   {
     path: "/app",
@@ -57,4 +58,6 @@ export const router = createBrowserRouter([
     ],
   },
   { path: "*", element: <Navigate to="/" replace /> },
-]);
+];
+
+export const router = createBrowserRouter(routes);

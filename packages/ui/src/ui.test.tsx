@@ -112,4 +112,10 @@ describe("components", () => {
     expect(screen.queryByRole("link", { name: "x" })).toBeNull();
     expect(document.querySelector("img")).toBeNull();
   });
+
+  it("MarkdownLite refuses protocol-relative links to other hosts", () => {
+    render(<MarkdownLite text={"[a](//intranet/login) [b](/app/products)"} />);
+    expect(screen.queryByRole("link", { name: "a" })).toBeNull();
+    expect(screen.getByRole("link", { name: "b" })).toHaveAttribute("href", "/app/products");
+  });
 });

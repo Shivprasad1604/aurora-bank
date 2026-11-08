@@ -1,12 +1,21 @@
 import { expect, test } from "@playwright/test";
 import { answerSafetyQuestionsIfAsked } from "./stepup";
-import { expectAccessible, fixtures, latestOtp, statePath, typeOtp } from "./helpers";
+import { apiAs, expectAccessible, fixtures, latestOtp, statePath, typeOtp } from "./helpers";
 
 test.use({ storageState: statePath("asha.verma") });
 
 test("[UC05-AC2] [J2] add a payee with a name match, confirm with OTP, then pay them internally", async ({ page }) => {
   const f = fixtures("asha.verma");
-  const target = f.internal[Math.floor(Math.random() * f.internal.length)]!;
+  // Earlier runs may already have added some candidates: pick one that is not a payee yet.
+  const { request } = await apiAs(page);
+  const existing = (
+    (await (await request.get("/api/payees")).json()) as { items: { last4: string; status: string }[] }
+  ).items
+    .filter((p) => p.status !== "DELETED")
+    .map((p) => p.last4);
+  const fresh = f.internal.filter((c) => !existing.includes(c.account_number.slice(-4)));
+  expect(fresh.length, "an internal account that is not yet a payee (re-seed if exhausted)").toBeGreaterThan(0);
+  const target = fresh[Math.floor(Math.random() * fresh.length)]!;
 
   await page.goto("/app/payees");
   await expectAccessible(page, "payees");

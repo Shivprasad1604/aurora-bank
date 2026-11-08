@@ -19,12 +19,19 @@ test("[UC10-AC2] [J4] step-up questionnaire → HOLD → an analyst releases the
   const analyst = await pageAs(browser, "ana.analyst");
   await analyst.goto("/ops/alerts");
   await expectAccessible(analyst, "alert queue");
-  // Staff see initials only until a reasoned reveal (Priya Nair → "P. N.").
+  // The queue lists alerts with customers as initials only, until a reasoned reveal
+  // (Priya Nair → "P. N."). A used stack can hold many alerts, so this run's alert may be on a
+  // later page: the case is found by transfer id below.
   await expect(
-    analyst.getByRole("row").filter({ hasText: "P. N." }).filter({ hasText: "₹15,000.00" }).first(),
+    analyst
+      .getByRole("row")
+      // Row text runs cells together ("…greenM. I.…"), so no word boundary before the initial.
+      .filter({ hasText: /[A-Z]\. [A-Z]\./ })
+      .first(),
   ).toBeVisible({
     timeout: 30_000,
   });
+  await expect(analyst.getByRole("table")).not.toContainText("Priya Nair");
 
   const caseId = await assignCaseFor(analyst, transferId, "P. N.");
 

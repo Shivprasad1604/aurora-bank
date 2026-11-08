@@ -774,10 +774,13 @@ export function ChatPanel(props: {
   );
 }
 
-/** Safe markdown subset: text nodes only (React escapes), links limited to in-app paths. */
+/**
+ * Safe markdown subset: text nodes only (React escapes), links limited to in-app paths.
+ * `//host` is protocol-relative (another site), so a path may not start with two slashes.
+ */
 export function MarkdownLite(props: { text: string }) {
   const parts: ReactNode[] = [];
-  const re = /\[([^\]]{1,80})\]\((\/[A-Za-z0-9/_-]{0,80})\)|\*\*([^*]{1,200})\*\*|_([^_]{1,300})_/g;
+  const re = /\[([^\]]{1,80})\]\((\/(?!\/)[A-Za-z0-9/_-]{0,80})\)|\*\*([^*]{1,200})\*\*|_([^_]{1,300})_/g;
   let last = 0;
   let m: RegExpExecArray | null;
   let k = 0;

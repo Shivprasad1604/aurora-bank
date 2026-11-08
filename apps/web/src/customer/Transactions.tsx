@@ -4,6 +4,8 @@ import {
   DataTable,
   DateRangePicker,
   Drawer,
+  EmptyState,
+  ErrorState,
   Field,
   FilterBar,
   formatDateTime,
@@ -14,6 +16,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Loadable, PageTitle, useDocumentTitle } from "../lib/query";
+import { errorInfo } from "../lib/session";
 import { api } from "../lib/session";
 
 type Txn = PaymentsSchemas["schemas"]["Transaction"];
@@ -155,39 +158,51 @@ export default function Transactions() {
             )}
           </Field>
         </FilterBar>
-        <Loadable
-          query={txns}
-          isEmpty={(d) => !d.items.length}
-          empty={{ title: "No transactions match", body: "Try widening the dates or clearing filters." }}
-        >
-          {(d) => (
-            <DataTable
-              caption={`${d.items.length} transactions`}
-              rows={d.items}
-              rowKey={(t) => t.id}
-              pageSize={15}
-              onRowClick={setSelected}
-              columns={[
-                { key: "date", header: "Date", render: (t) => formatDate(t.posted_at), sortValue: (t) => t.posted_at },
-                { key: "desc", header: "Description", render: (t) => t.description },
-                { key: "cat", header: "Category", render: (t) => t.category, sortValue: (t) => t.category },
-                {
-                  key: "amt",
-                  header: "Amount",
-                  numeric: true,
-                  render: (t) => <Money value={t.amount} direction={t.direction as "DR" | "CR"} />,
-                  sortValue: (t) => (t.direction === "DR" ? -1 : 1) * t.amount.amount_minor,
-                },
-                {
-                  key: "bal",
-                  header: "Balance",
-                  numeric: true,
-                  render: (t) => (t.balance_after ? <Money value={t.balance_after} /> : "—"),
-                },
-              ]}
-            />
-          )}
-        </Loadable>
+        {/* Transactions wait for an account: surface an accounts failure instead of loading forever. */}
+        {accounts.isError ? (
+          <ErrorState {...errorInfo(accounts.error)} onRetry={() => void accounts.refetch()} />
+        ) : accounts.data && !accounts.data.items.length ? (
+          <EmptyState title="No accounts yet" />
+        ) : (
+          <Loadable
+            query={txns}
+            isEmpty={(d) => !d.items.length}
+            empty={{ title: "No transactions match", body: "Try widening the dates or clearing filters." }}
+          >
+            {(d) => (
+              <DataTable
+                caption={`${d.items.length} transactions`}
+                rows={d.items}
+                rowKey={(t) => t.id}
+                pageSize={15}
+                onRowClick={setSelected}
+                columns={[
+                  {
+                    key: "date",
+                    header: "Date",
+                    render: (t) => formatDate(t.posted_at),
+                    sortValue: (t) => t.posted_at,
+                  },
+                  { key: "desc", header: "Description", render: (t) => t.description },
+                  { key: "cat", header: "Category", render: (t) => t.category, sortValue: (t) => t.category },
+                  {
+                    key: "amt",
+                    header: "Amount",
+                    numeric: true,
+                    render: (t) => <Money value={t.amount} direction={t.direction as "DR" | "CR"} />,
+                    sortValue: (t) => (t.direction === "DR" ? -1 : 1) * t.amount.amount_minor,
+                  },
+                  {
+                    key: "bal",
+                    header: "Balance",
+                    numeric: true,
+                    render: (t) => (t.balance_after ? <Money value={t.balance_after} /> : "—"),
+                  },
+                ]}
+              />
+            )}
+          </Loadable>
+        )}
       </Card>
       <Drawer open={selected !== null} title="Transaction details" onClose={() => setSelected(null)}>
         {selected && (

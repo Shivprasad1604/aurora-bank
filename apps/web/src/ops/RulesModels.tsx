@@ -54,10 +54,12 @@ const draftSchema = z.object({
     }
   }),
 });
-type Draft = z.infer<typeof draftSchema>;
+type Draft = z.output<typeof draftSchema>;
+// score_weight is typed text coerced to a number, so the form's input and output types differ.
+type DraftInput = z.input<typeof draftSchema>;
 
 function RuleEditor(props: { onCreated: (r: Rule) => void }) {
-  const form = useForm<Draft>({
+  const form = useForm<DraftInput, unknown, Draft>({
     resolver: zodResolver(draftSchema),
     defaultValues: {
       rule_key: "R013",
