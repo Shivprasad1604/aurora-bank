@@ -107,8 +107,14 @@ def main() -> int:
     check("state-changing request from another origin is refused", foreign.status_code == 403)
     nocsrf = user.client.post(f"{app}/api/payees", headers={"Cookie": user.h["Cookie"]}, json={})
     check("request without the CSRF header is refused", nocsrf.status_code == 403)
-    admin = user.client.get(f"{app}/kc/admin/master/console/")
-    check("Keycloak admin console is not public", admin.status_code == 404)
+    # No trailing slash: Vercel (trailingSlash=false) would redirect before reaching Caddy.
+    admin = user.client.get(f"{app}/kc/admin/master/console", follow_redirects=True)
+    master = user.client.get(f"{app}/kc/realms/master")
+    check(
+        "Keycloak admin console and master realm are not public",
+        admin.status_code == 404 and master.status_code == 404,
+        f"{admin.status_code}/{master.status_code}",
+    )
     check(
         "no CORS headers are sent",
         "access-control-allow-origin"
