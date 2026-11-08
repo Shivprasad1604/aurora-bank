@@ -1,0 +1,349 @@
+# Render Blueprint for the PBIP backend (ADR 0020). The React app is on Vercel (vercel.json).
+#
+#   Dashboard -> New -> Blueprint -> pick this repository. See docs/ops/deployment.md.
+#
+# What it creates (monthly price from https://render.com/pricing.md; see the guide for the sum):
+#   web      aurora-bff          the only service the internet reaches (Vercel proxies /api, /auth)
+#   web      aurora-keycloak     sign-in (password + TOTP); the browser is redirected here
+#   web      aurora-mailpit      demo mailbox for OTP and alert emails, behind basic auth
+#   pserv    aurora-payments-core / aurora-risk-engine / aurora-intelligence   (private network only)
+#   worker   aurora-payments-worker / aurora-risk-worker / aurora-intel-worker / aurora-bff-events
+#   keyvalue aurora-kv           Valkey 8: sessions, rate limits, Redis Streams, feature store
+#   database aurora-db           Postgres + pgvector: every service's data, in one database
+#
+# Internal wiring: services reach each other as host:port through `fromService`; the entrypoint
+# (infra/render/entrypoint.py) turns *_TEMPLATE variables into URLs and builds the database URLs, so
+# no service has Render-specific code. Everything here is untested on Render: see the first-deploy
+# checklist in the guide. NOTE every Docker service listens on 10000 (Render's default PORT).
+
+databases:
+  - name: aurora-db
+    plan: 0.5c-1g              # 1 GB RAM, 100 connections; pgvector is available (CREATE EXTENSION)
+    postgresMajorVersion: "16" # the version the tests run against
+    databaseName: pbip
+    user: pbip_owner           # the owner; infra/render/bootstrap_db.py creates the app roles
+    region: singapore
+    diskSizeGB: 5
+    ipAllowList: []            # internal only; add your IP in the dashboard to seed from a laptop
+
+envVarGroups:
+  # Plain settings shared by the Python services. Small DB pools: Render Postgres allows 100
+  # connections in total, shared by about six application processes plus Keycloak.
+  - name: aurora-common
+    envVars:
+      - {key: ENV, value: prod}
+      - {key: LOG_LEVEL, value: INFO}
+      - {key: OIDC_AUDIENCE, value: pbip-services}
+      - {key: DB_POOL_SIZE, value: "5"}
+      - {key: DB_MAX_OVERFLOW, value: "3"}
+      - {key: WORKER_METRICS_PORT, value: "0"}
+  # Secrets, generated once by Render when the Blueprint is first created and never in Git.
+  # MASTER_KEY_B64 must be 32 random bytes in base64, which is exactly what generateValue yields.
+  - name: aurora-secrets
+    envVars:
+      - {key: PBIP_APP_PASSWORD, generateValue: true}
+      - {key: PBIP_MIGRATOR_PASSWORD, generateValue: true}
+      - {key: KEYCLOAK_DB_PASSWORD, generateValue: true}
+      - {key: AURORA_BFF_CLIENT_SECRET, generateValue: true}
+      - {key: PBIP_WORKERS_CLIENT_SECRET, generateValue: true}
+      - {key: HMAC_KEY, generateValue: true}
+      - {key: MASTER_KEY_B64, generateValue: true}
+      - {key: OTP_PEPPER, generateValue: true}
+      - {key: NETWORK_CALLBACK_SECRET, generateValue: true}
+  # The two public URLs. Edit the REPLACE-ME values in the dashboard BEFORE the first deploy
+  # (a prompt is not possible for groups). Services refuse to start while a placeholder remains.
+  - name: aurora-urls
+    envVars:
+      - {key: PBIP_APP_URL, value: "https://REPLACE-ME-app.vercel.app"}
+      - {key: PBIP_AUTH_URL, value: "https://REPLACE-ME-keycloak.onrender.com"}
+
+services:
+  # ------------------------------------------------------------------------ public services
+  - type: web
+    name: aurora-bff
+    runtime: docker
+    dockerfilePath: ./infra/docker/render/bff.Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: 0.5c-512mb
+    healthCheckPath: /health/ready
+    dockerCommand: >-
+      python infra/render/entrypoint.py gunicorn bff.main:app
+      -c python:pbip_common.gunicorn_conf -k uvicorn.workers.UvicornWorker
+      -b 0.0.0.0:10000 -w 1 --graceful-timeout 20 --access-logfile -
+    envVars:
+      - fromGroup: aurora-common
+      - fromGroup: aurora-secrets
+      - fromGroup: aurora-urls
+      - {key: COOKIE_SECURE, value: "true"}
+      # Vercel overwrites this header with the real client address (ADR 0019/0020).
+      - {key: CLIENT_IP_HEADER, value: x-vercel-forwarded-for}
+      - {key: PUBLIC_BASE_URL_TEMPLATE, value: "{PBIP_APP_URL}"}
+      - {key: CLIENT_SECRET_TEMPLATE, value: "{AURORA_BFF_CLIENT_SECRET}"}
+      - {key: WORKERS_CLIENT_SECRET_TEMPLATE, value: "{PBIP_WORKERS_CLIENT_SECRET}"}
+      - {key: OIDC_ISSUER_TEMPLATE, value: "{PBIP_AUTH_URL}/realms/aurora"}
+      - {key: OIDC_AUTH_URL_TEMPLATE, value: "{PBIP_AUTH_URL}/realms/aurora/protocol/openid-connect/auth"}
+      - {key: OIDC_TOKEN_URL_TEMPLATE, value: "http://{KEYCLOAK_HOSTPORT}/realms/aurora/protocol/openid-connect/token"}
+      - {key: OIDC_LOGOUT_URL_TEMPLATE, value: "http://{KEYCLOAK_HOSTPORT}/realms/aurora/protocol/openid-connect/logout"}
+      - {key: OIDC_JWKS_URL_TEMPLATE, value: "http://{KEYCLOAK_HOSTPORT}/realms/aurora/protocol/openid-connect/certs"}
+      - {key: KEYCLOAK_ADMIN_EVENTS_URL_TEMPLATE, value: "http://{KEYCLOAK_HOSTPORT}/admin/realms/aurora/events"}
+      - {key: PAYMENTS_CORE_URL_TEMPLATE, value: "http://{PAYMENTS_CORE_HOSTPORT}"}
+      - {key: RISK_ENGINE_URL_TEMPLATE, value: "http://{RISK_ENGINE_HOSTPORT}"}
+      - {key: INTELLIGENCE_URL_TEMPLATE, value: "http://{INTELLIGENCE_HOSTPORT}"}
+      - key: REDIS_URL
+        fromService: {type: keyvalue, name: aurora-kv, property: connectionString}
+      - key: KEYCLOAK_HOSTPORT
+        fromService: {type: web, name: aurora-keycloak, property: hostport}
+      - key: PAYMENTS_CORE_HOSTPORT
+        fromService: {type: pserv, name: aurora-payments-core, property: hostport}
+      - key: RISK_ENGINE_HOSTPORT
+        fromService: {type: pserv, name: aurora-risk-engine, property: hostport}
+      - key: INTELLIGENCE_HOSTPORT
+        fromService: {type: pserv, name: aurora-intelligence, property: hostport}
+
+  - type: web
+    name: aurora-keycloak
+    runtime: docker
+    dockerfilePath: ./infra/docker/keycloak.Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: 1c-2g                # Keycloak needs well over 512 MB
+    # Keycloak's own health endpoints are on a separate management port; the realm is on the main one.
+    healthCheckPath: /realms/aurora
+    envVars:
+      - fromGroup: aurora-secrets
+      - fromGroup: aurora-urls
+      - key: ADMIN_DATABASE_URL
+        fromDatabase: {name: aurora-db, property: connectionString}
+      - {key: KC_BOOTSTRAP_ADMIN_USERNAME, value: admin}
+      - {key: KC_BOOTSTRAP_ADMIN_PASSWORD, generateValue: true}
+
+  - type: web
+    name: aurora-mailpit
+    runtime: docker
+    dockerfilePath: ./infra/docker/mailpit.Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: 0.5c-512mb
+    envVars:
+      # user:password for the mailbox page, e.g. demo:a-long-random-password (prompted once).
+      - {key: MP_UI_AUTH, sync: false}
+
+  # ------------------------------------------------------------------- private API services
+  - type: pserv
+    name: aurora-payments-core
+    runtime: docker
+    dockerfilePath: ./infra/docker/render/payments-core.Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: 0.5c-512mb
+    preDeployCommand: >-
+      python infra/render/entrypoint.py sh -c
+      "python infra/render/bootstrap_db.py && alembic -c services/payments_core/alembic.ini upgrade head"
+    dockerCommand: >-
+      python infra/render/entrypoint.py gunicorn payments_core.main:app
+      -c python:pbip_common.gunicorn_conf -k uvicorn.workers.UvicornWorker
+      -b 0.0.0.0:10000 -w 1 --graceful-timeout 20
+    envVars:
+      - fromGroup: aurora-common
+      - fromGroup: aurora-secrets
+      - fromGroup: aurora-urls
+      - key: ADMIN_DATABASE_URL
+        fromDatabase: {name: aurora-db, property: connectionString}
+      - key: REDIS_URL
+        fromService: {type: keyvalue, name: aurora-kv, property: connectionString}
+      - {key: OIDC_ISSUER_TEMPLATE, value: "{PBIP_AUTH_URL}/realms/aurora"}
+      - {key: OIDC_JWKS_URL_TEMPLATE, value: "http://{KEYCLOAK_HOSTPORT}/realms/aurora/protocol/openid-connect/certs"}
+      - {key: OIDC_TOKEN_URL_TEMPLATE, value: "http://{KEYCLOAK_HOSTPORT}/realms/aurora/protocol/openid-connect/token"}
+      - {key: WORKER_CLIENT_SECRET_TEMPLATE, value: "{PBIP_WORKERS_CLIENT_SECRET}"}
+      - {key: RISK_ENGINE_URL_TEMPLATE, value: "http://{RISK_ENGINE_HOSTPORT}"}
+      # The mock payment network is a router inside this service; it calls back on its own address.
+      - {key: MOCK_NETWORK_URL_TEMPLATE, value: "http://{PAYMENTS_CORE_HOSTPORT}/mock-network/v1"}
+      - {key: PUBLIC_CALLBACK_BASE_TEMPLATE, value: "http://{PAYMENTS_CORE_HOSTPORT}"}
+      - {key: SMTP_HOST_TEMPLATE, value: "{MAILPIT_HOST}"}
+      - {key: SMTP_PORT, value: "1025"}
+      - key: KEYCLOAK_HOSTPORT
+        fromService: {type: web, name: aurora-keycloak, property: hostport}
+      - key: RISK_ENGINE_HOSTPORT
+        fromService: {type: pserv, name: aurora-risk-engine, property: hostport}
+      - key: PAYMENTS_CORE_HOSTPORT
+        fromService: {type: pserv, name: aurora-payments-core, property: hostport}
+      - key: MAILPIT_HOST
+        fromService: {type: web, name: aurora-mailpit, property: host}
+
+  - type: pserv
+    name: aurora-risk-engine
+    runtime: docker
+    dockerfilePath: ./infra/docker/render/risk-engine.Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: 0.5c-512mb
+    preDeployCommand: >-
+      python infra/render/entrypoint.py sh -c
+      "python infra/render/bootstrap_db.py && alembic -c services/risk_engine/alembic.ini upgrade head"
+    dockerCommand: >-
+      python infra/render/entrypoint.py gunicorn risk_engine.main:app
+      -c python:pbip_common.gunicorn_conf -k uvicorn.workers.UvicornWorker
+      -b 0.0.0.0:10000 -w 1 --graceful-timeout 20
+    envVars:
+      - fromGroup: aurora-common
+      - fromGroup: aurora-secrets
+      - fromGroup: aurora-urls
+      - key: ADMIN_DATABASE_URL
+        fromDatabase: {name: aurora-db, property: connectionString}
+      - key: REDIS_URL
+        fromService: {type: keyvalue, name: aurora-kv, property: connectionString}
+      - {key: OIDC_ISSUER_TEMPLATE, value: "{PBIP_AUTH_URL}/realms/aurora"}
+      - {key: OIDC_JWKS_URL_TEMPLATE, value: "http://{KEYCLOAK_HOSTPORT}/realms/aurora/protocol/openid-connect/certs"}
+      - key: KEYCLOAK_HOSTPORT
+        fromService: {type: web, name: aurora-keycloak, property: hostport}
+
+  - type: pserv
+    name: aurora-intelligence
+    runtime: docker
+    dockerfilePath: ./infra/docker/render/intelligence.Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: 1c-2g                # the embedding model for the assistant's knowledge base
+    # Knowledge-base indexing downloads the embedding model; a failure there must not block a
+    # deploy (the assistant answers without retrieval until it is re-run).
+    preDeployCommand: >-
+      python infra/render/entrypoint.py sh -c
+      "python infra/render/bootstrap_db.py && alembic -c services/intelligence/alembic.ini upgrade head
+      && (python -m intelligence.assistant index-kb || echo 'index-kb failed; rerun it later')"
+    dockerCommand: >-
+      python infra/render/entrypoint.py gunicorn intelligence.main:app
+      -c python:pbip_common.gunicorn_conf -k uvicorn.workers.UvicornWorker
+      -b 0.0.0.0:10000 -w 1 --graceful-timeout 20
+    envVars:
+      - fromGroup: aurora-common
+      - fromGroup: aurora-secrets
+      - fromGroup: aurora-urls
+      - key: ADMIN_DATABASE_URL
+        fromDatabase: {name: aurora-db, property: connectionString}
+      - key: REDIS_URL
+        fromService: {type: keyvalue, name: aurora-kv, property: connectionString}
+      - {key: OIDC_ISSUER_TEMPLATE, value: "{PBIP_AUTH_URL}/realms/aurora"}
+      - {key: OIDC_JWKS_URL_TEMPLATE, value: "http://{KEYCLOAK_HOSTPORT}/realms/aurora/protocol/openid-connect/certs"}
+      - {key: PAYMENTS_CORE_URL_TEMPLATE, value: "http://{PAYMENTS_CORE_HOSTPORT}"}
+      - {key: LLM_PROVIDER, value: fake}   # fake = templates over tool data; see the guide for a real key
+      - {key: KB_EMBEDDER, value: minilm}
+      - {key: KB_CACHE_DIR, value: /models}
+      - key: KEYCLOAK_HOSTPORT
+        fromService: {type: web, name: aurora-keycloak, property: hostport}
+      - key: PAYMENTS_CORE_HOSTPORT
+        fromService: {type: pserv, name: aurora-payments-core, property: hostport}
+
+  # ------------------------------------------------------------------------ background workers
+  # Workers have no internal address and receive no traffic; they only call out.
+  - type: worker
+    name: aurora-payments-worker
+    runtime: docker
+    dockerfilePath: ./infra/docker/render/payments-core.Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: 0.5c-512mb
+    dockerCommand: python infra/render/entrypoint.py python -m payments_core.workers all
+    envVars:
+      - fromGroup: aurora-common
+      - fromGroup: aurora-secrets
+      - fromGroup: aurora-urls
+      - key: ADMIN_DATABASE_URL
+        fromDatabase: {name: aurora-db, property: connectionString}
+      - key: REDIS_URL
+        fromService: {type: keyvalue, name: aurora-kv, property: connectionString}
+      - {key: OIDC_ISSUER_TEMPLATE, value: "{PBIP_AUTH_URL}/realms/aurora"}
+      - {key: OIDC_JWKS_URL_TEMPLATE, value: "http://{KEYCLOAK_HOSTPORT}/realms/aurora/protocol/openid-connect/certs"}
+      - {key: OIDC_TOKEN_URL_TEMPLATE, value: "http://{KEYCLOAK_HOSTPORT}/realms/aurora/protocol/openid-connect/token"}
+      - {key: WORKER_CLIENT_SECRET_TEMPLATE, value: "{PBIP_WORKERS_CLIENT_SECRET}"}
+      - {key: RISK_ENGINE_URL_TEMPLATE, value: "http://{RISK_ENGINE_HOSTPORT}"}
+      # The mock payment network is a router inside this service; it calls back on its own address.
+      - {key: MOCK_NETWORK_URL_TEMPLATE, value: "http://{PAYMENTS_CORE_HOSTPORT}/mock-network/v1"}
+      - {key: PUBLIC_CALLBACK_BASE_TEMPLATE, value: "http://{PAYMENTS_CORE_HOSTPORT}"}
+      - {key: SMTP_HOST_TEMPLATE, value: "{MAILPIT_HOST}"}
+      - {key: SMTP_PORT, value: "1025"}
+      - key: KEYCLOAK_HOSTPORT
+        fromService: {type: web, name: aurora-keycloak, property: hostport}
+      - key: RISK_ENGINE_HOSTPORT
+        fromService: {type: pserv, name: aurora-risk-engine, property: hostport}
+      - key: PAYMENTS_CORE_HOSTPORT
+        fromService: {type: pserv, name: aurora-payments-core, property: hostport}
+      - key: MAILPIT_HOST
+        fromService: {type: web, name: aurora-mailpit, property: host}
+  - type: worker
+    name: aurora-risk-worker
+    runtime: docker
+    dockerfilePath: ./infra/docker/render/risk-engine.Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: 0.5c-512mb
+    dockerCommand: python infra/render/entrypoint.py python -m risk_engine.workers all
+    envVars:
+      - fromGroup: aurora-common
+      - fromGroup: aurora-secrets
+      - fromGroup: aurora-urls
+      - key: ADMIN_DATABASE_URL
+        fromDatabase: {name: aurora-db, property: connectionString}
+      - key: REDIS_URL
+        fromService: {type: keyvalue, name: aurora-kv, property: connectionString}
+      - {key: OIDC_ISSUER_TEMPLATE, value: "{PBIP_AUTH_URL}/realms/aurora"}
+      - {key: OIDC_JWKS_URL_TEMPLATE, value: "http://{KEYCLOAK_HOSTPORT}/realms/aurora/protocol/openid-connect/certs"}
+      - key: KEYCLOAK_HOSTPORT
+        fromService: {type: web, name: aurora-keycloak, property: hostport}
+  - type: worker
+    name: aurora-intel-worker
+    runtime: docker
+    dockerfilePath: ./infra/docker/render/intelligence.Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: 0.5c-512mb
+    dockerCommand: python infra/render/entrypoint.py python -m intelligence.workers all
+    envVars:
+      - fromGroup: aurora-common
+      - fromGroup: aurora-secrets
+      - fromGroup: aurora-urls
+      - key: ADMIN_DATABASE_URL
+        fromDatabase: {name: aurora-db, property: connectionString}
+      - key: REDIS_URL
+        fromService: {type: keyvalue, name: aurora-kv, property: connectionString}
+      - {key: OIDC_ISSUER_TEMPLATE, value: "{PBIP_AUTH_URL}/realms/aurora"}
+      - {key: OIDC_JWKS_URL_TEMPLATE, value: "http://{KEYCLOAK_HOSTPORT}/realms/aurora/protocol/openid-connect/certs"}
+      - {key: PAYMENTS_CORE_URL_TEMPLATE, value: "http://{PAYMENTS_CORE_HOSTPORT}"}
+      - {key: LLM_PROVIDER, value: fake}   # fake = templates over tool data; see the guide for a real key
+      - {key: KB_EMBEDDER, value: minilm}
+      - {key: KB_CACHE_DIR, value: /models}
+      - key: KEYCLOAK_HOSTPORT
+        fromService: {type: web, name: aurora-keycloak, property: hostport}
+      - key: PAYMENTS_CORE_HOSTPORT
+        fromService: {type: pserv, name: aurora-payments-core, property: hostport}
+  - type: worker
+    name: aurora-bff-events
+    runtime: docker
+    dockerfilePath: ./infra/docker/render/bff.Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: 0.5c-512mb
+    dockerCommand: python infra/render/entrypoint.py python -m bff.keycloak_events
+    envVars:
+      - fromGroup: aurora-common
+      - fromGroup: aurora-secrets
+      - fromGroup: aurora-urls
+      - {key: PUBLIC_BASE_URL_TEMPLATE, value: "{PBIP_APP_URL}"}
+      - {key: CLIENT_SECRET_TEMPLATE, value: "{AURORA_BFF_CLIENT_SECRET}"}
+      - {key: WORKERS_CLIENT_SECRET_TEMPLATE, value: "{PBIP_WORKERS_CLIENT_SECRET}"}
+      - {key: OIDC_ISSUER_TEMPLATE, value: "{PBIP_AUTH_URL}/realms/aurora"}
+      - {key: OIDC_TOKEN_URL_TEMPLATE, value: "http://{KEYCLOAK_HOSTPORT}/realms/aurora/protocol/openid-connect/token"}
+      - {key: KEYCLOAK_ADMIN_EVENTS_URL_TEMPLATE, value: "http://{KEYCLOAK_HOSTPORT}/admin/realms/aurora/events"}
+      - key: REDIS_URL
+        fromService: {type: keyvalue, name: aurora-kv, property: connectionString}
+      - key: KEYCLOAK_HOSTPORT
+        fromService: {type: web, name: aurora-keycloak, property: hostport}
+
+  # ------------------------------------------------------------------------------- Key Value
+  - type: keyvalue
+    name: aurora-kv
+    plan: 256mb                # Valkey 8; paid plans persist to disk (journal + snapshot)
+    region: singapore
+    maxmemoryPolicy: noeviction # never drop queue or session data; writes fail when full instead
+    persistenceMode: journal-snapshot
+    ipAllowList: []            # internal only; Redis Streams support is unconfirmed in Render's docs

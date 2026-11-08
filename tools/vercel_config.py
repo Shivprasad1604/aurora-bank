@@ -1,40 +1,43 @@
-"""Write vercel.json for a deployment (ADR 0019).
+"""Write vercel.json for a deployment (ADR 0020).
 
 Vercel does not substitute environment variables in rewrite destinations or headers, so the two
-backend hostnames are filled in here from the VM's base domain:
+backend URLs (the BFF and Keycloak, both on Render) are filled in here:
 
-    uv run python tools/vercel_config.py --domain 203-0-113-7.sslip.io
+    uv run python tools/vercel_config.py \\
+        --api https://aurora-bff.onrender.com --auth https://aurora-keycloak.onrender.com
 
-The committed vercel.json carries `api.example.invalid`/`auth.example.invalid` placeholders so a
-fresh clone cannot proxy to anything. tests/unit/test_vercel_config.py checks the rendered config
-and that the committed file is still the placeholder one. Commit the generated file in your
-deployment branch, or run
-`vercel --prod` from a working copy where you generated it.
+The committed vercel.json carries `*.example.invalid` placeholders so a fresh clone cannot proxy
+to anything. tests/unit/test_vercel_config.py checks the rendered config and that the committed
+file is still the placeholder one. Commit the generated file on your deployment branch.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "vercel.json"
-PLACEHOLDER_DOMAIN = "example.invalid"
+PLACEHOLDER_API = "https://api.example.invalid"
+PLACEHOLDER_AUTH = "https://auth.example.invalid"
+ORIGIN = re.compile(r"^https://[A-Za-z0-9.-]+$")
 
 
-def render(domain: str) -> dict[str, Any]:
-    api = f"https://api.{domain}"
-    auth = f"https://auth.{domain}"
+def render(api: str, auth: str) -> dict[str, Any]:
+    for name, value in (("api", api), ("auth", auth)):
+        if not ORIGIN.match(value):
+            raise SystemExit(f"--{name} must be an https origin with no path or slash: {value!r}")
     csp = "; ".join(
         [
             "default-src 'self'",
             "script-src 'self'",
             "style-src 'self' 'unsafe-inline'",  # chart and layout inline styles; scripts stay self
             "img-src 'self' data:",
-            "connect-src 'self'",
+            "connect-src 'self'",  # the browser only talks to the app origin (no CORS needed)
             "font-src 'self'",
             "frame-ancestors 'none'",
             "base-uri 'self'",
@@ -84,12 +87,13 @@ def render(domain: str) -> dict[str, Any]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    ap.add_argument("--api", default=PLACEHOLDER_API, help="public https URL of the BFF on Render")
     ap.add_argument(
-        "--domain", default=PLACEHOLDER_DOMAIN, help="base domain of the VM (PBIP_DOMAIN)"
+        "--auth", default=PLACEHOLDER_AUTH, help="public https URL of Keycloak on Render"
     )
     args = ap.parse_args()
-    OUT.write_text(json.dumps(render(args.domain), indent=2) + "\n", "utf-8", newline="\n")
-    sys.stdout.write(f"wrote vercel.json for api.{args.domain} / auth.{args.domain}\n")
+    OUT.write_text(json.dumps(render(args.api, args.auth), indent=2) + "\n", "utf-8", newline="\n")
+    sys.stdout.write(f"wrote vercel.json: /api and /auth -> {args.api}; sign-in at {args.auth}\n")
 
 
 if __name__ == "__main__":

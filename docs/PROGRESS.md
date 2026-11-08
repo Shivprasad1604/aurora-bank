@@ -97,11 +97,13 @@ Status of the build against `docs/SPEC.md`. Updated at the start (plan) and end 
 - **J4/J5 leave held payments behind:** each run of the hold journeys adds a held ₹15,000 transfer for Priya/Meera (J4 releases its own; J5 freezes, then unfreezes). `make demo-reset` clears them (verified: 92 held payments, 65 cases).
 
 **Phase 9 items that need the human:**
-- **Hosted deployment (deployed HTTPS URL, 3-week availability).** Decided 2026-11-08 ([ADR 0019](adr/0019-vercel-frontend-and-free-vm-backend.md)): the React app on Vercel (free) and the backend on one Oracle Cloud Always Free arm64 VM, because Render's free tier cannot run this stack (512 MB per service, about one always-on service worth of hours, sleeping workers, no free background workers). Everything is prepared and tested locally: `vercel.json` generator, production compose overlay, Caddy, `make-env.sh`, `setup-vm.sh`, `deploy.sh` with rollback, and the guide in `docs/ops/deployment.md`. **Not yet done, and needs you:**
-  - an Oracle Cloud account and instance (Ampere A1, 2 OCPU / 12 GB or whatever the free limit now is) with ports 80 and 443 opened in its security list;
-  - a Vercel project connected to the repository, named to match `PBIP_APP_URL`;
-  - the first real run: nothing has been executed on Oracle or Vercel, so expect adjustments. The first-time checklist in the guide lists the four things most likely to need them (cookie and redirect through the proxy, server-sent events through Vercel, Let's Encrypt on an `sslip.io` name, arm64 image behaviour).
-- **CI on GitHub (green CI, published SBOMs).** `ci.yml`, `deploy.yml` and `nightly.yml` are written but have never run, because this repository has no remote. Images are no longer pushed to a registry or signed (the VM builds its own arm64 images).
+- **Hosted deployment (deployed HTTPS URL, 3-week availability).** Final decision 2026-11-08 ([ADR 0020](adr/0020-vercel-and-render.md)): React app on **Vercel**, backend on **Render** (the Oracle VM design of ADR 0019 is withdrawn). The Blueprint, images, glue and guide are done and tested locally. **Needs you:**
+  - **Cost approval: $135 per month** at Render's list prices (plus database storage), because Render's free tier cannot run this stack; nothing is created until you run the Blueprint (CLAUDE.md rule 11).
+  - A GitHub repository, a Render account, a Vercel account; your two URLs put into `render.yaml`.
+  - The first real deploy. **Nothing has been run on Render or Vercel.** The guide's "Known limits" lists what is assumed from documentation: the owner role's `CREATE ROLE`/`CREATE EXTENSION` rights, Redis Streams on Key Value, `fromService` self-references, quoting in `preDeployCommand`, SSE through Vercel, forwarded-header behaviour, and memory on the chosen plans.
+  - The hosted demo runs the fraud engine on **rules only** (no model registry on Render).
+  - MongoDB Atlas is **not used** (ADR 0020: the ledger needs PostgreSQL).
+- **CI on GitHub (green CI, published SBOMs).** `ci.yml`, `deploy.yml` and `nightly.yml` are written but have never run, because this repository has no remote. Images are no longer pushed to a registry or signed (Render builds them from the repository).
 - **SPEC §20 load targets that miss on this laptop:**
   - risk-scoring p99 (581 ms vs 150 ms);
   - transfer confirm (5.7 transfers/s with p95 10.9 s, vs 30/s with p95 < 800 ms);
@@ -457,3 +459,10 @@ Ordered so each step leaves the repo green; the steps marked **human** need reso
 - **arm64:** the risk-engine and intelligence images build for linux/arm64 under emulation and their native libraries load and work there (LightGBM trained and predicted inside the first; ONNX runtime and fastembed import inside the second). The payments-core and bff images are pure Python on the same lockfile and base image and were not built for arm64.
 - **Not verified:** anything on Oracle, Vercel or Let's Encrypt; Server-Sent Events through Vercel's proxy; the unit-test and e2e suites on arm64.
 - **Residual risks added to the threat model:** the `api.` host is reachable without Vercel (so the per-IP login limit can be evaded; the Keycloak lockout and sessions still apply), a third party terminates browser TLS, and the free VM can be reclaimed.
+
+### Hosting change — Vercel + Render (2026-11-08)
+- **Withdrawn:** the Oracle VM design (setup-vm, deploy.sh, make-env.sh, Caddy, the production compose overlay, SSH deploy workflow, blackbox probes). Local development is unchanged.
+- **Added:** `render.yaml` (11 services, database, Key Value, three env-var groups); fixed-package Dockerfiles generated per service; `keycloak.Dockerfile` (realm baked in, pre-built) and `mailpit.Dockerfile`; `infra/render/entrypoint.py`, `bootstrap_db.py`, `keycloak-entrypoint.sh`; `make seed-hosted`; `vercel.json` now takes the two Render URLs; ADR 0020 and a rewritten deployment guide with environment tables and the cookie, redirect, CORS and HTTPS design.
+- **BFF:** refuses state-changing requests from another `Origin` (defence in depth next to CSRF; there is no CORS), configurable via `EXTRA_ALLOWED_ORIGINS`.
+- **Verified locally:** the Render glue and the database bootstrap against a throwaway pgvector Postgres (6 tests, including passwords with `/ + = ' "`, repeat runs and rotation); the Keycloak image starts from its entrypoint against a bootstrapped database, imports the realm, issues the expected issuer and allows the Vercel URL for sign-in and sign-out; the generated Dockerfiles build and run the entrypoint; the blueprint is checked for wiring, plans, secrets, public surface, connection budget (100) and stated cost (10 tests).
+- **Not verified:** everything that needs Render or Vercel itself.

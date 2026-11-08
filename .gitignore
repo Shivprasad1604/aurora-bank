@@ -41,4 +41,4 @@ lighthouse-report
 tests/load/.sessions.json
 tests/load/.risk.json
 tests/load/results/
-infra/observability/prometheus.prod.yml
+infra/render/seed.env

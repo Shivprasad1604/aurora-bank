@@ -12,8 +12,11 @@ export PYTHONIOENCODING := utf-8
 COMPOSE := docker compose -f $(COMPOSE_FILE) --env-file $(ENV_FILE)
 PY_PACKAGES := -p pbip_common -p pbip_features -p pbip_generator -p payments_core -p bff -p risk_engine -p intelligence -p fraud -p segmentation -p recommendations
 
-.PHONY: help env up up-infra up-all down logs ps lint fmt typecheck test test-live test-cov seed \
-        gen-data gen-data-small fixtures clean eval-reco train-segments train-fraud ac-report index-kb eval-assistant \n        gen-client e2e lighthouse obs-check dashboards load load-prepare resilience \n        demo-reset demo-ato demo-scam security zap docs docs-screenshots deploy-prod vercel-config
+.PHONY: ac-report clean dashboards demo-ato demo-reset demo-scam docs docs-screenshots down \
+        e2e env eval-assistant eval-reco fmt gen-client gen-data gen-data-small help index-kb \
+        lighthouse lint load load-prepare logs obs-check ps render-check resilience security \
+        seed seed-hosted test test-cov test-live train-fraud train-segments typecheck up up-all up-infra \
+        vercel-config zap
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-18s %s\n",$$1,$$2}'
@@ -78,6 +81,13 @@ seed: ## Generate data and load it (DB + Keycloak users); safe to rerun
 	$(UV) run pbip-intel-seed --data data/out --reset
 	$(MAKE) index-kb
 	cd ml && $(UV) run python -m fraud.backfill --data ../data/out --model-version latest 	  --dsn postgresql://$(or $(POSTGRES_USER),pbip_admin):$(or $(POSTGRES_PASSWORD),change-me-admin)@localhost:$(or $(POSTGRES_HOST_PORT),5432)/pbip
+
+seed-hosted: ## Seed the Render stack from this machine (infra/render/seed.env; no model training)
+	@test -f infra/render/seed.env || (echo "copy infra/render/seed.env.example to infra/render/seed.env and fill it in" && exit 2)
+	$(UV) run pbip-gen --customers 1000 --months 6 --seed 42 --out data/out
+	$(UV) run pbip-seed --data data/out --reset --env-file infra/render/seed.env
+	$(UV) run pbip-risk-seed --data data/out --env-file infra/render/seed.env
+	$(UV) run pbip-intel-seed --data data/out --reset --env-file infra/render/seed.env
 
 eval-reco: ## Offline recommendation evaluation (writes docs/testing/reco-eval.md)
 	cd ml && $(UV) run python -m recommendations.evaluate --data ../data/out
@@ -164,12 +174,12 @@ docs: ## Regenerate every generated doc (authz matrix, events, state machines, r
 docs-screenshots: ## Manual screenshots (docs/manual/img); run make e2e first for fresh sign-ins, make demo-scam for a case
 	$(PNPM) --filter @aurora/web exec playwright test -c playwright.docs.config.ts
 
-deploy-prod: ## On the VM: build, migrate, rolling restart, smoke test, roll back on failure (ADR 0019)
-	infra/deploy/deploy.sh $(REF)
+vercel-config: ## Write vercel.json: make vercel-config API=https://aurora-bff.onrender.com AUTH=https://aurora-keycloak.onrender.com
+	@test -n "$(API)" -a -n "$(AUTH)" || (echo "usage: make vercel-config API=<bff url> AUTH=<keycloak url>" && exit 2)
+	$(UV) run python tools/vercel_config.py --api $(API) --auth $(AUTH)
 
-vercel-config: ## Write vercel.json for your VM: make vercel-config DOMAIN=203-0-113-7.sslip.io
-	@test -n "$(DOMAIN)" || (echo "usage: make vercel-config DOMAIN=<PBIP_DOMAIN>" && exit 2)
-	$(UV) run python tools/vercel_config.py --domain $(DOMAIN)
+render-check: ## Validate render.yaml (service wiring, plans, secrets) without deploying
+	$(UV) run pytest -q tests/unit/test_render_blueprint.py
 
 ac-report: ## AC traceability: docs/testing/ac-traceability.md + PROGRESS table (fails on gaps)
 	$(UV) run python tools/ac_report.py --check

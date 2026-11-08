@@ -16,4 +16,4 @@
 1. Check `docker compose ps` and `docker compose logs <service> --tail 200`.
 2. Restart it: `docker compose up -d <service>`. All services have `restart: unless-stopped`, so a crash loop shows as a rising restart count in `docker inspect`.
 3. **Health check failing:** `/health/ready` reports which dependency is down (database, Redis, model).
-4. **Disk full on the VM:** `df -h`, then `docker system df`. Prune old images; never delete volumes.
+4. **Database disk or Key Value memory full (Render):** `aurora-db` storage can be increased in the dashboard (it can grow, not shrink); a full `aurora-kv` (`noeviction`) makes writes fail, so raise its plan. Never delete the database to free space.
