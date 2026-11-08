@@ -43,3 +43,6 @@ tests/load/.risk.json
 tests/load/results/
 infra/render/seed.env
 infra/observability/prometheus.prod.yml
+
+.vercel
+.env*
