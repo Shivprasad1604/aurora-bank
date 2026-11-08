@@ -232,7 +232,12 @@ def cmd_stop(_: argparse.Namespace) -> int:
 def cmd_verify(args: argparse.Namespace) -> int:
     """Walk through sign-in, payment, OTP, polling and the assistant against the live app."""
     app = read_env()["PBIP_APP_URL"]
-    cmd = [sys.executable, str(ROOT / "tools" / "demo_verify.py"), "--app", app]
+    # The check imports the project's libraries, so prefer the project's own virtual environment.
+    venv_python = ROOT / ".venv" / ("Scripts" if os.name == "nt" else "bin") / "python"
+    python = str(venv_python.with_suffix(".exe") if os.name == "nt" else venv_python)
+    if not Path(python).exists():
+        python = sys.executable
+    cmd = [python, str(ROOT / "tools" / "demo_verify.py"), "--app", app]
     if args.local:
         cmd.append("--local")
     return subprocess.run(cmd, cwd=ROOT).returncode
