@@ -284,14 +284,14 @@ export default function Home() {
       <Loadable query={accounts} isEmpty={(d) => !d.items.length} empty={{ title: "No accounts yet" }}>
         {(d) => (
           <div className="grid grid-3">
-            <div className="card stat">
+            <div className="card stat hero">
               <div className="label">Total available balance</div>
               <div className="value" data-testid="total-balance">
                 <Money value={d.items.reduce((s, a) => s + a.available_balance.amount_minor, 0)} />
               </div>
             </div>
             {d.items.map((a) => (
-              <div key={a.id} className="card stat">
+              <div key={a.id} className="card stat account-card">
                 <div className="label">
                   {a.nickname ?? a.type.toLowerCase()} ••{a.last4} <StatusBadge status={a.status} />
                 </div>

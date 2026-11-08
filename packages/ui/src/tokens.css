@@ -621,3 +621,371 @@ dialog.dialog::backdrop,
   height: 100%;
   background: var(--color-primary);
 }
+
+/* ===================================================================================
+   Aurora theme (ADR 0023): softer surfaces, a branded shell, icons in navigation, a hero
+   balance card for customers and a dark navigation rail for staff so the two areas are
+   never confused. Contrast stays at WCAG AA; colour is still never the only signal.
+   =================================================================================== */
+:root {
+  --aurora-grad: linear-gradient(135deg, #0f5c63 0%, #0b4a66 55%, #1d3f7a 100%);
+  --ink: #0b1b2b;
+  --radius: 16px;
+  --radius-sm: 10px;
+  --shadow: 0 1px 2px rgb(11 27 43 / 5%), 0 8px 24px rgb(11 27 43 / 6%);
+  --shadow-lift: 0 2px 4px rgb(11 27 43 / 8%), 0 14px 32px rgb(11 27 43 / 12%);
+  --canvas: #f3f6f8;
+}
+html,
+body {
+  background: var(--canvas);
+  color: var(--ink);
+}
+h1 {
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+h2 {
+  letter-spacing: -0.005em;
+}
+
+/* shell */
+.shell-customer .topbar,
+.shell-ops .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: var(--space-3) var(--space-5);
+}
+.shell-customer .topbar {
+  background: rgb(255 255 255 / 88%);
+  backdrop-filter: blur(10px);
+  color: var(--ink);
+  border-bottom: 1px solid var(--slate-200);
+}
+.shell-customer .topbar a,
+.shell-customer .topbar button {
+  color: var(--ink);
+}
+.shell-ops .topbar {
+  background: #0b1b2b;
+  color: #fff;
+  border-bottom: 1px solid #16324a;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+  font-size: 1.1rem;
+  letter-spacing: -0.01em;
+}
+.brand-mark {
+  flex: none;
+  border-radius: 9px;
+  box-shadow: 0 2px 8px rgb(15 92 99 / 35%);
+}
+.user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
+  border-radius: 999px;
+  background: var(--slate-100);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.shell-ops .user-chip {
+  background: #16324a;
+  color: #e6f0f7;
+}
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--aurora-grad);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.topbar .btn.ghost {
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+.topbar .btn.ghost:hover {
+  background: rgb(15 92 99 / 10%);
+}
+.shell-ops .topbar .btn.ghost:hover {
+  background: #16324a;
+}
+
+/* navigation */
+.body {
+  grid-template-columns: 248px 1fr;
+}
+.sidenav {
+  padding: var(--space-4) var(--space-3);
+  border-right: 1px solid var(--slate-200);
+  background: var(--white);
+}
+.sidenav ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sidenav a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  color: var(--slate-700);
+  font-weight: 600;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+.sidenav a:hover {
+  background: var(--slate-100);
+  color: var(--ink);
+}
+.sidenav a .icon {
+  flex: none;
+  color: var(--slate-500);
+}
+.sidenav a[aria-current="page"] {
+  background: var(--color-primary-soft);
+  color: var(--color-primary-strong);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+.sidenav a[aria-current="page"] .icon {
+  color: var(--color-primary);
+}
+.shell-ops .sidenav {
+  background: #0e2233;
+  border-right: 1px solid #16324a;
+}
+.shell-ops .sidenav a {
+  color: #b9cbd9;
+}
+.shell-ops .sidenav a .icon {
+  color: #7fa0b8;
+}
+.shell-ops .sidenav a:hover {
+  background: #16324a;
+  color: #fff;
+}
+.shell-ops .sidenav a[aria-current="page"] {
+  background: rgb(94 234 212 / 14%);
+  color: #fff;
+  box-shadow: inset 3px 0 0 #5eead4;
+}
+.shell-ops .sidenav a[aria-current="page"] .icon {
+  color: #5eead4;
+}
+.main {
+  padding: var(--space-6) var(--space-6) 96px;
+}
+
+/* surfaces */
+.card {
+  border-color: rgb(11 27 43 / 7%);
+  transition:
+    box-shadow 0.18s ease,
+    transform 0.18s ease;
+}
+.card.stat {
+  position: relative;
+  overflow: hidden;
+}
+.stat .label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--slate-600);
+}
+.stat .value {
+  margin-top: 4px;
+  font-size: 1.7rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.account-card:hover {
+  box-shadow: var(--shadow-lift);
+  transform: translateY(-1px);
+}
+.account-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: linear-gradient(180deg, #5eead4, var(--color-primary));
+}
+.card.stat.hero {
+  background: var(--aurora-grad);
+  border: none;
+  color: #fff;
+  box-shadow: 0 10px 30px rgb(15 92 99 / 35%);
+}
+.card.stat.hero .label,
+.card.stat.hero .small,
+.card.stat.hero .muted {
+  color: rgb(255 255 255 / 85%);
+}
+.card.stat.hero .value {
+  font-size: 2.1rem;
+}
+.card.stat.hero::after {
+  content: "";
+  position: absolute;
+  right: -40px;
+  bottom: -70px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  border: 26px solid rgb(94 234 212 / 16%);
+  box-shadow: 0 0 0 26px rgb(242 165 65 / 10%);
+  pointer-events: none;
+}
+.shell-ops .card.stat {
+  border-top: 3px solid var(--color-primary);
+}
+
+/* controls */
+.btn {
+  border-radius: 12px;
+  padding: 10px 18px;
+  background: var(--aurora-grad);
+  box-shadow: 0 1px 2px rgb(11 27 43 / 15%);
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.15s ease,
+    filter 0.15s ease;
+}
+.btn:hover {
+  background: var(--aurora-grad);
+  filter: brightness(1.08);
+  box-shadow: 0 6px 16px rgb(15 92 99 / 28%);
+}
+.btn:active {
+  transform: translateY(1px);
+}
+.btn.secondary {
+  background: var(--white);
+  box-shadow: none;
+}
+.btn.secondary:hover {
+  background: var(--color-primary-soft);
+  filter: none;
+  box-shadow: none;
+}
+.btn.ghost,
+.btn.ghost:hover {
+  background: transparent;
+  box-shadow: none;
+}
+.btn.danger,
+.btn.danger:hover {
+  background: var(--danger);
+}
+input,
+select,
+textarea {
+  border-radius: 10px;
+  border-color: var(--slate-300);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--color-primary);
+}
+.chat-fab {
+  padding: 12px 22px;
+  box-shadow: 0 10px 28px rgb(15 92 99 / 40%);
+}
+.chat-fab::before {
+  content: "✦";
+  margin-right: 8px;
+  color: #fde68a;
+}
+
+/* tables */
+table.data th {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--slate-600);
+  border-bottom: 2px solid var(--slate-200);
+}
+table.data td {
+  padding: 13px 8px;
+}
+table.data tbody tr:last-child td {
+  border-bottom: none;
+}
+table.data tbody tr:hover {
+  background: var(--color-primary-soft);
+}
+
+@media (max-width: 860px) {
+  .body {
+    grid-template-columns: 1fr;
+  }
+  .sidenav {
+    padding: var(--space-2);
+  }
+  .sidenav ul {
+    flex-direction: row;
+  }
+  .sidenav a {
+    padding: 8px 12px;
+  }
+  .main {
+    padding: var(--space-4) var(--space-4) 96px;
+  }
+  .user-name {
+    display: none;
+  }
+  .user-chip {
+    padding: 4px;
+  }
+  h1 {
+    font-size: 1.45rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .btn,
+  .sidenav a {
+    transition: none;
+  }
+}
+a.btn,
+a.btn:hover {
+  text-decoration: none;
+}
+a.btn:not(.secondary):not(.ghost) {
+  color: var(--white);
+}
+.alert {
+  margin-bottom: var(--space-3);
+}
+.shell-ops .card.stat {
+  border-top: 1px solid rgb(11 27 43 / 7%);
+  box-shadow:
+    inset 0 3px 0 var(--color-primary),
+    var(--shadow);
+}
+.card > header .btn {
+  white-space: nowrap;
+}

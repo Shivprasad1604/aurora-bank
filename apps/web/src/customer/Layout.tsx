@@ -1,20 +1,30 @@
 import { data } from "@aurora/api-client";
-import { AppShell, ChatPanel, ConsentBanner, formatDateTime, Skeleton } from "@aurora/ui";
+import {
+  AppShell,
+  Avatar,
+  BrandMark,
+  ChatPanel,
+  ConsentBanner,
+  formatDateTime,
+  Icon,
+  type IconName,
+  Skeleton,
+} from "@aurora/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { api, loginUrl, logout, useAnalytics, useMe, usePageViews } from "../lib/session";
 import { SUGGESTIONS, useAssistant } from "./assistant";
 
-const NAV = [
-  { to: "/app", label: "Home", end: true },
-  { to: "/app/transactions", label: "Transactions" },
-  { to: "/app/payees", label: "Payees" },
-  { to: "/app/transfer", label: "Transfer" },
-  { to: "/app/security", label: "Security centre" },
-  { to: "/app/products", label: "Products" },
-  { to: "/app/assistant", label: "Assistant" },
-  { to: "/app/privacy", label: "Privacy & consent" },
+const NAV: { to: string; label: string; icon: IconName; end?: boolean }[] = [
+  { to: "/app", label: "Home", icon: "home", end: true },
+  { to: "/app/transactions", label: "Transactions", icon: "list" },
+  { to: "/app/payees", label: "Payees", icon: "users" },
+  { to: "/app/transfer", label: "Transfer", icon: "transfer" },
+  { to: "/app/security", label: "Security centre", icon: "shield" },
+  { to: "/app/products", label: "Products", icon: "grid" },
+  { to: "/app/assistant", label: "Assistant", icon: "sparkle" },
+  { to: "/app/privacy", label: "Privacy & consent", icon: "lock" },
 ];
 
 type AssistantState = ReturnType<typeof useAssistant>;
@@ -196,9 +206,11 @@ export function CustomerLayout() {
   return (
     <AssistantCtx.Provider value={assistant}>
       <AppShell
+        variant="customer"
         brand={
           <Link to="/app" className="brand">
-            Aurora Bank
+            <BrandMark />
+            <span>Aurora Bank</span>
           </Link>
         }
         nav={
@@ -206,7 +218,8 @@ export function CustomerLayout() {
             {NAV.map((n) => (
               <li key={n.to}>
                 <NavLink to={n.to} end={n.end}>
-                  {n.label}
+                  <Icon name={n.icon} />
+                  <span>{n.label}</span>
                 </NavLink>
               </li>
             ))}
@@ -215,10 +228,12 @@ export function CustomerLayout() {
         actions={
           <div className="row">
             <Notifications />
-            <span className="small" aria-label="Signed in as">
-              {me.data.display_name}
+            <span className="user-chip" aria-label="Signed in as">
+              <Avatar name={me.data.display_name} />
+              <span className="user-name">{me.data.display_name}</span>
             </span>
             <button type="button" className="btn ghost" onClick={() => void logout()}>
+              <Icon name="logout" size={18} />
               Sign out
             </button>
           </div>

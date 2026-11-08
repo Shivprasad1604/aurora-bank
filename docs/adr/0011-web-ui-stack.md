@@ -1,6 +1,6 @@
 # ADR 0011 — Web UI: design tokens and native accessible components instead of Tailwind and Radix
 
-- **Status:** Proposed. This deviates from SPEC 8, so a human needs to confirm it.
+- **Status:** Superseded in part by [ADR 0023](0023-aurora-visual-theme.md): the owner accepted tokens and native components (no Tailwind or Radix) and asked for a more polished look.
 - **Date:** 2026-11-07
 
 ## Context

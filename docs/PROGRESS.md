@@ -495,3 +495,8 @@ Ordered so each step leaves the repo green; the steps marked **human** need reso
 - **Check fixed:** the admin-console probe used a trailing slash, which Vercel (`trailingSlash: false`) redirects with a 308 before the request reaches Caddy; it now probes without the slash and also checks `/kc/realms/master`.
 - **Still not tried:** a human signing in with a real browser (the check replays the same redirects with an HTTP client), the 120 s Vercel proxy limit on a long assistant answer, and another network (college Wi-Fi may block `trycloudflare.com`).
 - **Tunnel dropped (Cloudflare error 1033/530)** about 30 minutes after the first run: `cloudflared` stayed alive but lost its Cloudflare connection. `tunnel_demo.py start` now runs the tunnel over `--protocol http2` and checks it every 20 s; after three misses it opens a new tunnel and redeploys Vercel automatically (about 2 minutes of downtime). Verified by restarting: 10/10 again on the new address.
+
+### UI refresh and sign-in fix (2026-11-08, ADR 0023)
+- **Sign-in:** a repeated `/auth/callback` from someone with a live session now redirects to the app instead of showing a 401 JSON page (BFF test added; the 21 BFF tests pass).
+- **UI:** new theme layer in `packages/ui/src/tokens.css`, icons and brand mark in `packages/ui/src/icons.tsx`, `AppShell` variants, icon navigation, user chip, hero balance card; staff area uses a dark rail. Checked with screenshots of the customer home, transfer page and staff fraud page; web 24/24 and ui 22/22 tests, eslint, prettier and `tsc` clean. ADR 0011 settled.
+- **Not re-run:** the Playwright e2e and axe suites (need the dev stack), and the manual screenshots under `docs/manual/img` still show the old look.

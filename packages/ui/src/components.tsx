@@ -21,9 +21,15 @@ export interface NavItem {
   current?: boolean;
 }
 
-export function AppShell(props: { brand: ReactNode; nav: ReactNode; actions?: ReactNode; children: ReactNode }) {
+export function AppShell(props: {
+  brand: ReactNode;
+  nav: ReactNode;
+  actions?: ReactNode;
+  variant?: "customer" | "ops";
+  children: ReactNode;
+}) {
   return (
-    <div className="shell">
+    <div className={`shell shell-${props.variant ?? "customer"}`}>
       <a className="skip-link" href="#main">
         Skip to main content
       </a>
