@@ -1,4 +1,7 @@
-"""risk_engine workers: `python -m risk_engine.workers [consumers|outbox-relay|all]`."""
+"""risk_engine workers: `python -m risk_engine.workers [consumers|outbox-relay|jobs|all|drift]`.
+
+`drift` runs the drift report once and exits (nightly CI, operators); the others run forever.
+"""
 
 from __future__ import annotations
 
@@ -38,9 +41,18 @@ async def run_jobs(c: Container) -> None:
     await asyncio.gather(poll_models(c), drift_daily())
 
 
+async def run_drift_once(c: Container) -> None:
+    """Load the current models, compute the drift report once (PSI per feature and score)."""
+    from risk_engine.infrastructure.drift import run_drift
+
+    await c.governance.reload()
+    await run_drift(c.gov_store, c.models.champion_model, c.clock)
+
+
 async def main(cmd: str) -> None:
     configure_logging(f"risk_engine-{cmd}", __version__, get_settings().log_level)
-    start_worker_metrics()
+    if cmd != "drift":
+        start_worker_metrics()
     c = build_container(get_settings())
     try:
         jobs = {
@@ -48,6 +60,7 @@ async def main(cmd: str) -> None:
             "outbox-relay": [run_relay],
             "jobs": [run_jobs],
             "all": [run_consumers, run_relay, run_jobs],
+            "drift": [run_drift_once],
         }[cmd]
         await asyncio.gather(*(j(c) for j in jobs))
     finally:
@@ -56,6 +69,6 @@ async def main(cmd: str) -> None:
 
 if __name__ == "__main__":
     command = sys.argv[1] if len(sys.argv) > 1 else "all"
-    if command not in ("consumers", "outbox-relay", "jobs", "all"):
+    if command not in ("consumers", "outbox-relay", "jobs", "all", "drift"):
         raise SystemExit(f"unknown command {command}")
     asyncio.run(main(command))

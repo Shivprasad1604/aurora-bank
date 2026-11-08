@@ -30,11 +30,19 @@ HTTP_LATENCY = Histogram(
 
 
 def _route_template(request: Request) -> str:
-    # Label by route template, never the raw path, to keep cardinality bounded and ids out.
+    """Label by route template, never the raw path: bounded cardinality and no ids in labels.
+
+    Routing records the matched route in the (shared) scope, which is the only reliable source
+    for routes on included routers; scanning `app.router.routes` only sees top-level routes.
+    """
+    matched = request.scope.get("route")
+    path = getattr(matched, "path_format", None) or getattr(matched, "path", None)
+    if path:
+        return str(path)
     for route in request.app.router.routes:
         match, _ = route.matches(request.scope)
-        if match == Match.FULL:
-            return str(getattr(route, "path", "unknown"))
+        if match == Match.FULL and getattr(route, "path", None):
+            return str(route.path)
     return "unmatched"
 
 

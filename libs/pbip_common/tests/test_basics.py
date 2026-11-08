@@ -124,3 +124,22 @@ def test_health_and_metrics() -> None:
     assert client.get("/health/live").json() == {"status": "ok"}
     assert client.get("/health/ready").status_code == 200
     assert "http_requests_total" in client.get("/metrics").text
+
+
+def test_metrics_label_included_router_routes_by_template() -> None:
+    """Dashboards and alerts select routes by template (e.g. the transfer-confirm p95 alert)."""
+    from fastapi import APIRouter
+
+    router = APIRouter()
+
+    @router.post("/v1/things/{thing_id}/confirm")
+    async def confirm(thing_id: str) -> dict[str, str]:
+        return {"id": thing_id}
+
+    app = create_app("svc", "0", {})
+    app.include_router(router)
+    client = TestClient(app)
+    assert client.post("/v1/things/abc/confirm").status_code == 200
+    text = client.get("/metrics").text
+    assert 'route="/v1/things/{thing_id}/confirm"' in text
+    assert "/v1/things/abc" not in text  # raw paths (ids) never become labels

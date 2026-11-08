@@ -97,6 +97,20 @@ async def scheduler(c: Container) -> None:
         await asyncio.gather(*jobs)
 
 
+async def reconcile_once(c: Container) -> None:
+    """One reconciliation run for operators (`... workers reconcile`); exit 1 on any break."""
+    result = await c.reconciliation.run()
+    r = result.report
+    sys.stdout.write(
+        f"reconciliation {result.id}: journals={r.journals_checked} breaks={r.breaks} "
+        f"unbalanced={len(r.unbalanced_journals)} mismatches={len(r.balance_mismatches)} "
+        f"negative={len(r.negative_balances)} settlement={len(r.settlement_mismatches)} "
+        f"expired_holds={r.expired_holds}\n"
+    )
+    if r.breaks:
+        raise SystemExit(1)
+
+
 COMMANDS: dict[str, Callable[[Container], Awaitable[None]]] = {
     "outbox-relay": outbox_relay,
     "audit-writer": audit_writer,
@@ -105,15 +119,20 @@ COMMANDS: dict[str, Callable[[Container], Awaitable[None]]] = {
     "network-settlement": network_settlement,
     "alert-raiser": alert_raiser,
 }
+# Run once and exit (operators, the restore drill, the final checklist).
+ONE_SHOT: dict[str, Callable[[Container], Awaitable[None]]] = {"reconcile": reconcile_once}
 
 
 async def main(command: str) -> None:
     settings = get_settings()
     configure_logging(f"payments_core-{command}", __version__, settings.log_level)
-    start_worker_metrics()
+    if command not in ONE_SHOT:
+        start_worker_metrics()
     c = build_container(settings)
     try:
-        if command == "all":
+        if command in ONE_SHOT:
+            await ONE_SHOT[command](c)
+        elif command == "all":
             await asyncio.gather(*(fn(c) for fn in COMMANDS.values()))
         else:
             await COMMANDS[command](c)
@@ -123,7 +142,8 @@ async def main(command: str) -> None:
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "all"
-    if cmd != "all" and cmd not in COMMANDS:
-        sys.stderr.write(f"unknown command {cmd!r}; choose from {', '.join(COMMANDS)} or all\n")
+    if cmd != "all" and cmd not in COMMANDS and cmd not in ONE_SHOT:
+        choices = ", ".join([*COMMANDS, *ONE_SHOT])
+        sys.stderr.write(f"unknown command {cmd!r}; choose from {choices} or all\n")
         raise SystemExit(2)
     asyncio.run(main(cmd))
