@@ -183,7 +183,7 @@ vercel-config: ## Write vercel.json: make vercel-config DOMAIN=203-0-113-7.sslip
 	@test -n "$(DOMAIN)" -o -n "$(API)" || (echo "usage: make vercel-config DOMAIN=<PBIP_DOMAIN>  or  API=<bff url> AUTH=<keycloak url>" && exit 2)
 	$(UV) run python tools/vercel_config.py $(if $(DOMAIN),--domain $(DOMAIN),--api $(API) --auth $(AUTH))
 
-render-check: ## Validate render.yaml (service wiring, plans, secrets) without deploying
+render-check: ## Validate infra/render/render.yaml (service wiring, plans, secrets) without deploying
 	$(UV) run pytest -q tests/unit/test_render_blueprint.py
 
 ac-report: ## AC traceability: docs/testing/ac-traceability.md + PROGRESS table (fails on gaps)

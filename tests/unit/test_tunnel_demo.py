@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 from pathlib import Path
 
@@ -81,3 +82,12 @@ def test_tunnel_overlay_publishes_only_loopback_ports() -> None:
     overlay = (ROOT / "infra/compose/docker-compose.tunnel.yml").read_text("utf-8")
     for m in re.finditer(r'ports: !override \["([^"]+)"', overlay):
         assert m.group(1).startswith("127.0.0.1:"), m.group(1)
+
+
+def test_vercel_sees_one_static_app_not_services() -> None:
+    """A root render.yaml made `vercel link` detect services and reject the build settings."""
+    root = Path(__file__).resolve().parents[2]
+    assert not (root / "render.yaml").exists()
+    cfg = json.loads((root / "vercel.json").read_text("utf-8"))
+    assert "services" not in cfg and "experimentalServices" not in cfg
+    assert cfg["outputDirectory"] == "apps/web/dist"

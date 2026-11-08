@@ -1,4 +1,6 @@
 # Render Blueprint for the PBIP backend (ADR 0020). The React app is on Vercel (vercel.json).
+# Lives in infra/render/, not the repo root: Vercel reads a root render.yaml as its own services.
+# In Render set the Blueprint file path to infra/render/render.yaml.
 #
 #   Dashboard -> New -> Blueprint -> pick this repository. See docs/ops/deployment.md.
 #

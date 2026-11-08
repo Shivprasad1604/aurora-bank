@@ -10,7 +10,7 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-BLUEPRINT = yaml.safe_load((ROOT / "render.yaml").read_text("utf-8"))
+BLUEPRINT = yaml.safe_load((ROOT / "infra/render/render.yaml").read_text("utf-8"))
 SERVICES: list[dict[str, Any]] = BLUEPRINT["services"]
 BY_NAME = {s["name"]: s for s in SERVICES}
 GROUPS = {g["name"]: g for g in BLUEPRINT["envVarGroups"]}
