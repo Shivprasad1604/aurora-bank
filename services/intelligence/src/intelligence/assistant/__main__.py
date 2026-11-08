@@ -61,7 +61,7 @@ async def main(cmd: str, arg: str | None) -> int:
         if cmd == "eval":
             m = await c.evals.run(arg or "all")
             # /tmp: the app directory is read-only for the service user; `make` copies it out.
-            out = Path(os.environ.get("ASSISTANT_EVAL_REPORT", "/tmp/assistant-eval.md"))  # noqa: S108
+            out = Path(os.environ.get("ASSISTANT_EVAL_REPORT", "/tmp/assistant-eval.md"))  # noqa: S108  # nosec B108 (read-only app dir)
             await asyncio.to_thread(_write, out, report(m))
             sys.stdout.write(json.dumps(m, default=str, indent=1) + "\n")
             return 0 if m["passed"] else 1

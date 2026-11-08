@@ -1,0 +1,9 @@
+# gitleaks configuration: the default rules, plus narrowly scoped allowances.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public dev-only placeholders documented in infra/compose/.env.example"
+# The dev master key is the base64 of the literal text "dev-only-master-key-32-bytes!!!!".
+# It is published on purpose so `make env` works; production values live only on the VM.
+regexes = ['''ZGV2LW9ubHktbWFzdGVyLWtleS0zMi1ieXRlcyEhISE=''']

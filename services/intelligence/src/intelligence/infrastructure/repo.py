@@ -244,7 +244,7 @@ class IntelTx:
         vals = ", ".join(f"CAST(:{k} AS jsonb)" if k in jsons else f":{k}" for k in cols)
         upd = ", ".join(f"{k} = excluded.{k}" for k in cols if k != "customer_id")
         await self.x(
-            f"INSERT INTO intel.behaviour_profiles ({', '.join(cols)}) VALUES ({vals}) "  # noqa: S608
+            f"INSERT INTO intel.behaviour_profiles ({', '.join(cols)}) VALUES ({vals}) "  # noqa: S608  # nosec B608 (identifiers from code, values bound)
             f"ON CONFLICT (customer_id) DO UPDATE SET {upd}",
             **{k: json.dumps(v) if k in jsons else v for k, v in row.items()},
         )
@@ -415,7 +415,7 @@ class IntelTx:
         }
         if name not in allowed:
             raise ValueError(name)
-        return await self.q(f"SELECT * FROM intel.{name} ORDER BY {order} LIMIT :n", n=limit)  # noqa: S608
+        return await self.q(f"SELECT * FROM intel.{name} ORDER BY {order} LIMIT :n", n=limit)  # noqa: S608  # nosec B608 (identifiers from code, values bound)
 
     async def active_users(self, since: datetime, until: datetime) -> int:
         r = await self.one(

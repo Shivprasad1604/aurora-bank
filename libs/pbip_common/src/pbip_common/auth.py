@@ -126,6 +126,10 @@ class JwtValidator:
         self._jwks.warm()
 
     def validate(self, token: str) -> Principal:
+        return principal_from_claims(self.validate_claims(token))
+
+    def validate_claims(self, token: str) -> dict[str, Any]:
+        """Verify signature, algorithm, issuer, audience and expiry; return the verified claims."""
         try:
             header = jwt.get_unverified_header(token)
         except jwt.PyJWTError as exc:
@@ -150,7 +154,7 @@ class JwtValidator:
             raise Unauthorized("token expired") from exc
         except jwt.PyJWTError as exc:
             raise Unauthorized("invalid token") from exc
-        return principal_from_claims(claims)
+        return dict(claims)
 
 
 def principal_from_claims(claims: dict[str, Any]) -> Principal:

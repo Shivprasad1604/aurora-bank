@@ -91,7 +91,7 @@ def load_catalogue(path: Path) -> list[dict[str, Any]]:
 async def load_products(conn: asyncpg.Connection, catalogue: Path) -> int:
     products = load_catalogue(catalogue)
     await conn.executemany(
-        f"INSERT INTO intel.products ({', '.join(PRODUCT_COLS)}) VALUES "  # noqa: S608
+        f"INSERT INTO intel.products ({', '.join(PRODUCT_COLS)}) VALUES "  # noqa: S608  # nosec B608 (identifiers from code, values bound)
         f"({', '.join(f'${i + 1}' for i in range(len(PRODUCT_COLS)))}) "
         "ON CONFLICT (id) DO UPDATE SET name = excluded.name, rate_bps = excluded.rate_bps, "
         "description = excluded.description, eligibility = excluded.eligibility, "
@@ -118,7 +118,7 @@ async def load(
         async with conn.transaction():
             if reset:
                 for t in INTEL_TABLES:
-                    await conn.execute(f"DELETE FROM intel.{t}")  # noqa: S608
+                    await conn.execute(f"DELETE FROM intel.{t}")  # noqa: S608  # nosec B608 (identifiers from code, values bound)
             stats["products"] = await load_products(conn, catalogue)
             customers = pl.read_parquet(data / "customers.parquet")
             today = datetime.now(UTC).date()

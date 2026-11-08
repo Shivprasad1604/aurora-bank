@@ -12,8 +12,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 import httpx
-import jwt
-from pbip_common.auth import JwtValidator, Principal
+from pbip_common.auth import JwtValidator, Principal, principal_from_claims
 from pbip_common.errors import Unauthorized
 
 from bff.settings import BffSettings
@@ -105,8 +104,8 @@ class OidcClient:
 
     def verify(self, tokens: TokenSet, nonce: str | None) -> tuple[Principal, dict[str, Any]]:
         """Validate the ID token (audience = this client, nonce) and the access token."""
-        id_principal = self.id_validator.validate(tokens.id_token)
-        claims = jwt.decode(tokens.id_token, options={"verify_signature": False})
+        claims = self.id_validator.validate_claims(tokens.id_token)
+        id_principal = principal_from_claims(claims)
         if nonce is not None and claims.get("nonce") != nonce:
             raise Unauthorized("nonce mismatch")
         principal = self.access_validator.validate(tokens.access_token)

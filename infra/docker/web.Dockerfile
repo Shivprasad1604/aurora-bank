@@ -18,6 +18,11 @@ ENV VITE_ENV=${VITE_ENV}
 RUN pnpm --filter @aurora/web exec vite build
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine
+# Apply Alpine security updates at build time (the base tag lags them; Trivy gates HIGH/CRITICAL),
+# then drop back to the image's unprivileged nginx user.
+USER root
+RUN apk upgrade --no-cache
+USER 101
 COPY infra/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/apps/web/dist /usr/share/nginx/html
 EXPOSE 8000

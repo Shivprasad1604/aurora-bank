@@ -378,7 +378,7 @@ class Tools:
         cats = list(a.categories or [])
         async with self._store.unit() as tx:
             rows = await tx.q(
-                f"SELECT {key} AS k, sum(amount_minor)::bigint AS total, count(*) AS n "  # noqa: S608
+                f"SELECT {key} AS k, sum(amount_minor)::bigint AS total, count(*) AS n "  # noqa: S608  # nosec B608 (identifiers from code, values bound)
                 "FROM intel.txn_facts WHERE customer_id = :c AND direction = 'DR' "
                 "AND category NOT IN ('Transfers', 'Investments') "
                 "AND (occurred_at AT TIME ZONE 'Asia/Kolkata')::date >= :a "
