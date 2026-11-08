@@ -192,3 +192,46 @@ def test_route_table_is_well_formed() -> None:
     assert all(r.roles for r in ROUTES)
     keys = [(r.method, r.pattern) for r in ROUTES]
     assert len(keys) == len(set(keys))
+
+
+async def test_concurrent_requests_refresh_the_token_once(harness: Any, echo: Any) -> None:
+    """Keycloak rotates refresh tokens (reuse is rejected). A page fires several API calls at once;
+    when the access token is about to expire only one of them may refresh, the rest must reuse
+    the new token instead of failing and logging the user out."""
+    import asyncio
+    import time as _time
+
+    from bff.sessions import COOKIE
+
+    await harness.login()
+    sid = harness.client.cookies.get(COOKIE)
+    session = await harness.deps.sessions.get(sid)
+    session.access_expires_at = _time.time() + 5  # inside the 30 s refresh window
+    await harness.deps.sessions.save(sid, session)
+
+    used: set[str] = set()
+    calls = 0
+
+    async def token_endpoint(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0.05)  # a real token call yields; let the other requests interleave
+        rt = parse_qs(request.content.decode())["refresh_token"][0]
+        if rt in used:
+            return httpx.Response(400, json={"error": "invalid_grant"})
+        used.add(rt)
+        return httpx.Response(
+            200,
+            json={
+                "access_token": harness.issuer.token(roles=["CUSTOMER"]),
+                "refresh_token": f"{rt}-next",
+                "expires_in": 300,
+            },
+        )
+
+    harness.router.post("http://kc/token").mock(side_effect=token_endpoint)
+    harness.router.get("http://pc/v1/accounts").mock(side_effect=echo)
+    results = await asyncio.gather(*(harness.client.get("/api/accounts") for _ in range(6)))
+    assert [r.status_code for r in results] == [200] * 6
+    assert calls == 1
+    assert await harness.deps.sessions.get(sid) is not None

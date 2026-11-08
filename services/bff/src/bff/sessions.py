@@ -64,3 +64,10 @@ class SessionStore:
 
     async def delete(self, sid: str) -> None:
         await self._r.delete(_PREFIX + sid)
+
+    async def try_refresh_lock(self, sid: str, ttl_ms: int = 10_000) -> bool:
+        """Cross-process lock so only one request refreshes a session's tokens at a time."""
+        return bool(await self._r.set(f"{_PREFIX}refresh:{sid}", "1", nx=True, px=ttl_ms))
+
+    async def release_refresh_lock(self, sid: str) -> None:
+        await self._r.delete(f"{_PREFIX}refresh:{sid}")

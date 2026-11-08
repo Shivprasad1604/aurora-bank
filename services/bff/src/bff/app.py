@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import json
 import secrets
@@ -30,6 +31,9 @@ from bff.sessions import COOKIE, DEVICE_COOKIE, Session, SessionStore
 from bff.settings import BffSettings, get_settings
 
 log = structlog.get_logger(__name__)
+
+# Refresh the access token when it has less than this left (Keycloak access tokens last 300 s).
+REFRESH_WINDOW_S = 30
 
 FORWARD_REQUEST_HEADERS = (
     "content-type",
@@ -176,16 +180,45 @@ def build_app(deps: Deps | None = None) -> FastAPI:
         session = await d.sessions.get(sid)
         if session is None or sid is None:
             raise Unauthorized()
-        if session.access_expires_at - time.time() < 30:
-            try:
-                tokens = await d.oidc.refresh(session.refresh_token)
-            except DomainError:
-                await d.sessions.delete(sid)
-                raise Unauthorized("session expired") from None
-            session.access_token, session.access_expires_at = tokens.access_token, tokens.expires_at
-            session.refresh_token = tokens.refresh_token or session.refresh_token
-            await d.sessions.save(sid, session)
+        if session.access_expires_at - time.time() < REFRESH_WINDOW_S:
+            session = await refresh_tokens(d, sid)
         return sid, session
+
+    async def refresh_tokens(d: Deps, sid: str) -> Session:
+        """Single-flight token refresh. Keycloak rotates refresh tokens and rejects reuse, and a
+        page fires several API calls at once: if each refreshed, all but one would fail and log the
+        user out. One request (any gunicorn worker) refreshes; the others wait for its result."""
+        deadline = time.monotonic() + 10
+        while True:
+            if await d.sessions.try_refresh_lock(sid):
+                try:
+                    fresh = await d.sessions.get(sid, touch=False)
+                    if fresh is None:
+                        raise Unauthorized()
+                    if fresh.access_expires_at - time.time() >= REFRESH_WINDOW_S:
+                        return fresh  # refreshed by another request meanwhile
+                    try:
+                        tokens = await d.oidc.refresh(fresh.refresh_token)
+                    except DomainError:
+                        await d.sessions.delete(sid)
+                        raise Unauthorized("session expired") from None
+                    fresh.access_token, fresh.access_expires_at = (
+                        tokens.access_token,
+                        tokens.expires_at,
+                    )
+                    fresh.refresh_token = tokens.refresh_token or fresh.refresh_token
+                    await d.sessions.save(sid, fresh)
+                    return fresh
+                finally:
+                    await d.sessions.release_refresh_lock(sid)
+            await asyncio.sleep(0.05)
+            fresh = await d.sessions.get(sid, touch=False)
+            if fresh is None:
+                raise Unauthorized()
+            if fresh.access_expires_at - time.time() >= REFRESH_WINDOW_S:
+                return fresh
+            if time.monotonic() > deadline:
+                raise Unauthorized("session refresh timed out")
 
     def check_csrf(request: Request, session: Session) -> None:
         token = request.headers.get("x-csrf-token", "")
