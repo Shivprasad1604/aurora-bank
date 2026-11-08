@@ -1,51 +1,45 @@
 #!/usr/bin/env bash
-# Deploy a release on the VM (run by .github/workflows/deploy.yml over SSH, or by hand):
+# Deploy the backend on the VM (ADR 0019): build from source on the VM, migrate, restart one service
+# at a time, smoke-test through Caddy, and roll back to the previous commit on any failure.
 #
-#   OWNER=<github-owner> /opt/pbip/infra/deploy/deploy.sh v1.2.0
+#   cd /opt/pbip && infra/deploy/deploy.sh [git-ref]        default: origin/main
 #
-# 1. verify cosign signatures of every image   4. restart services one by one (wait healthy)
-# 2. pull the images                            5. smoke test through Caddy
-# 3. run migrations (one-shot containers)       6. on any failure: redeploy the previous tag
-# The deployed tag is recorded in /opt/pbip/DEPLOYED (the previous one in DEPLOYED.previous).
+# Images are built here because the free VM is arm64. The Vercel app deploys separately (git push,
+# or `vercel --prod`); the two are independent as long as /api and /auth keep their contracts.
 set -euo pipefail
 
-TAG="${1:?usage: deploy.sh <tag>}"
-cd /opt/pbip
-set -a; . ./.env; set +a
-OWNER_LC="$(echo "${OWNER:-$GHCR_OWNER}" | tr '[:upper:]' '[:lower:]')"
-export GHCR_OWNER="$OWNER_LC" PBIP_TAG="$TAG"
-COMPOSE="docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.prod.yml --env-file .env --profile core --profile obs"
-IMAGES="payments-core risk-engine intelligence bff web"
-# Restart order: workers and APIs before the BFF, the edge last.
-ROLLING="payments-core payments-worker risk-engine risk-worker intelligence intel-worker bff bff-events web"
-IDENTITY="https://github.com/${OWNER:-$GHCR_OWNER}/.*/.github/workflows/(ci|deploy).yml@.*"
+cd "$(dirname "$0")/../.."
+REF="${1:-origin/main}"
+ENV_FILE=infra/compose/.env
+[[ -f "$ENV_FILE" ]] || { echo "missing $ENV_FILE: run infra/deploy/make-env.sh" >&2; exit 1; }
+set -a; . "$ENV_FILE"; set +a
+: "${PBIP_DOMAIN:?}" "${PBIP_APP_URL:?}"
+
+COMPOSE="docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.prod.yml --env-file $ENV_FILE --profile core --profile obs"
+# Restart order: workers and APIs before the BFF.
+ROLLING="payments-core payments-worker risk-engine risk-worker intelligence intel-worker bff bff-events"
+PREVIOUS="$(git rev-parse HEAD)"
 
 rollback() {
-  local prev
-  prev="$(cat DEPLOYED 2>/dev/null || true)"
-  if [[ -n "$prev" && "$prev" != "$TAG" && -z "${PBIP_ROLLING_BACK:-}" ]]; then
-    echo "!! deploy of $TAG failed — rolling back to $prev" >&2
-    PBIP_ROLLING_BACK=1 exec "$0" "$prev"
-  fi
-  echo "!! deploy of $TAG failed and there is nothing to roll back to" >&2
+  echo "!! deploy of $REF failed; rolling back to $PREVIOUS" >&2
+  git checkout -q "$PREVIOUS"
+  PBIP_ROLLING_BACK=1 "$0" "$PREVIOUS" || true
   exit 1
 }
-trap rollback ERR
+if [[ -z "${PBIP_ROLLING_BACK:-}" ]]; then trap rollback ERR; fi
 
-echo "== verify signatures"
-for i in $IMAGES; do
-  cosign verify "ghcr.io/$OWNER_LC/pbip-$i:$TAG" \
-    --certificate-identity-regexp "$IDENTITY" \
-    --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
-done
+echo "== fetch $REF"
+git fetch -q origin
+git checkout -q "$REF"
+NOW="$(git rev-parse --short HEAD)"
 
 echo "== render config"
-envsubst '$PBIP_DOMAIN' < infra/observability/prometheus.prod.yml.tmpl > infra/observability/prometheus.prod.yml
+envsubst '$PBIP_DOMAIN $PBIP_APP_URL' < infra/observability/prometheus.prod.yml.tmpl > infra/observability/prometheus.prod.yml
 
-echo "== pull"
-$COMPOSE pull --quiet
+echo "== build ($NOW)"
+$COMPOSE build
 
-echo "== migrate"
+echo "== data services and migrations"
 $COMPOSE up -d --wait postgres redis keycloak
 for m in payments-core-migrate risk-engine-migrate intelligence-migrate; do
   $COMPOSE run --rm "$m"
@@ -55,17 +49,16 @@ echo "== rolling restart"
 for s in $ROLLING; do
   $COMPOSE up -d --no-deps --wait "$s"
 done
-$COMPOSE up -d --wait # caddy, observability and anything new
+$COMPOSE up -d --wait # caddy, mailpit, mlflow, observability and anything new
 
 echo "== smoke"
-curl -fsS "https://$PBIP_DOMAIN/healthz" > /dev/null
-# 401 without a session proves the path nginx → BFF → session store (Redis) is up.
-[[ "$(curl -s -o /dev/null -w '%{http_code}' "https://$PBIP_DOMAIN/auth/me")" == "401" ]]
+# 401 without a session proves Caddy -> BFF -> Redis; the OIDC document proves Keycloak behind TLS.
+[[ "$(curl -s -o /dev/null -w '%{http_code}' "https://api.$PBIP_DOMAIN/auth/me")" == "401" ]]
 curl -fsS "https://auth.$PBIP_DOMAIN/realms/aurora/.well-known/openid-configuration" > /dev/null
+# And the app on Vercel proxies to this API (skipped until the first Vercel deploy exists).
+if curl -fsS -o /dev/null "$PBIP_APP_URL/"; then
+  [[ "$(curl -s -o /dev/null -w '%{http_code}' "$PBIP_APP_URL/auth/me")" == "401" ]]
+fi
 
 trap - ERR
-if [[ -z "${PBIP_ROLLING_BACK:-}" ]]; then
-  cp -f DEPLOYED DEPLOYED.previous 2>/dev/null || true
-fi
-echo "$TAG" > DEPLOYED
-echo "deployed $TAG"
+echo "deployed $NOW (previous $(git rev-parse --short "$PREVIOUS"))"

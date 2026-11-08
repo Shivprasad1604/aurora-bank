@@ -1,0 +1,10 @@
+# Probe modules: a normal page, and an endpoint that must answer 401 (no session) to be healthy.
+modules:
+  http_2xx:
+    prober: http
+    timeout: 10s
+  http_401:
+    prober: http
+    timeout: 10s
+    http:
+      valid_status_codes: [401]

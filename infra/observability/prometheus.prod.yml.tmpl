@@ -1,4 +1,4 @@
-# Template: deploy renders it with `envsubst '$PBIP_DOMAIN'` into prometheus.prod.yml (git-ignored).
+# Template: deploy renders it with `envsubst '$PBIP_DOMAIN $PBIP_APP_URL'` into prometheus.prod.yml (git-ignored).
 # Scrapes every HTTP service (gunicorn multiprocess aggregate) and every background worker (:9100).
 # Production: also probes the public URL through Caddy (availability SLO).
 global:
@@ -30,11 +30,22 @@ scrape_configs:
         labels: {component: risk_engine}
       - targets: ["intel-worker:9100"]
         labels: {component: intelligence}
-  - job_name: availability
+  # Availability is measured from the browser's side: the app on Vercel, and the path through
+  # Vercel's proxy to the BFF and Redis (/auth/me answers 401 without a session).
+  - job_name: availability-app
     metrics_path: /probe
     params: {module: [http_2xx]}
     static_configs:
-      - targets: ["https://${PBIP_DOMAIN}/healthz"]
+      - targets: ["${PBIP_APP_URL}/"]
+    relabel_configs:
+      - {source_labels: [__address__], target_label: __param_target}
+      - {source_labels: [__param_target], target_label: instance}
+      - {target_label: __address__, replacement: "blackbox:9115"}
+  - job_name: availability-api
+    metrics_path: /probe
+    params: {module: [http_401]}
+    static_configs:
+      - targets: ["${PBIP_APP_URL}/auth/me"]
     relabel_configs:
       - {source_labels: [__address__], target_label: __param_target}
       - {source_labels: [__param_target], target_label: instance}

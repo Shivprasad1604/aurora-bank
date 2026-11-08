@@ -41,6 +41,6 @@ Passive scan of the running app; rules and justifications are in `infra/zap/zap-
 |---|---|
 | 10049 Non-storable content | API responses are `Cache-Control: no-store` on purpose (ASVS 8.1.1) |
 | 10055 CSP directive without fallback | `style-src 'unsafe-inline'` for chart and layout styles; scripts remain `self` only |
-| 10063 Permissions-Policy header not set | Set on the app shell by nginx; missing on some proxied API and auth responses. Low; tracked to add at the edge (Caddy). |
+| 10063 Permissions-Policy header not set | Set on the app shell (nginx locally, `vercel.json` hosted); missing on some proxied API and auth responses. Low. |
 | 10109 Modern web application | Informational |
 | 90004 Cross-Origin-Embedder-Policy missing | Low; the app embeds no cross-origin content. Tracked to add with COOP at the edge. |

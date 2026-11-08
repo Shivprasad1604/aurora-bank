@@ -22,7 +22,7 @@ make seed                 # synthetic data, users with MFA, risk features, gated
 # open http://localhost:8000 — sign-in details are in infra/keycloak/dev-credentials.md
 ```
 
-`make up-all` adds Prometheus, Alertmanager and Grafana (http://localhost:3000). `make demo-reset | demo-ato | demo-scam` stage the [demo script](docs/demo-script.md).
+`make up-all` adds Prometheus, Alertmanager and Grafana (http://localhost:3000). To host it for free (React app on Vercel, backend on an Oracle Always Free VM), see the [deployment guide](docs/ops/deployment.md). `make demo-reset | demo-ato | demo-scam` stage the [demo script](docs/demo-script.md).
 
 | | URL |
 |---|---|
@@ -58,7 +58,7 @@ flowchart LR
   subgraph Browser
     APP["React app<br/>/app customer · /ops staff"]
   end
-  APP -- "cookie session + CSRF" --> WEB["nginx web :8000"]
+  APP -- "cookie session + CSRF" --> WEB["nginx :8000 (local)<br/>Vercel (hosted)"]
   WEB --> BFF["BFF<br/>sessions, allow-list, rate limits"]
   APP -. "OIDC login + TOTP" .-> KC[Keycloak]
   BFF --> PC["payments_core<br/>ledger · payees · transfers · fraud ops · audit"]

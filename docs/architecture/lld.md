@@ -116,9 +116,10 @@ The browser's only entry point (ADR 0005). It holds the tokens; the browser hold
 
 ---
 
-## web (nginx :8000) and the React app
+## Web edge and the React app
 
-- **nginx** serves the Vite build, proxies `/api` and `/auth` to the BFF (SSE unbuffered) and sets the CSP and other security headers.
+- **Local:** nginx (:8000) serves the Vite build, proxies `/api` and `/auth` to the BFF (SSE unbuffered) and sets the CSP and other security headers.
+- **Hosted ([ADR 0019](../adr/0019-vercel-frontend-and-free-vm-backend.md)):** Vercel serves the same build. `vercel.json` rewrites `/api/*` and `/auth/*` to Caddy on the backend VM (`tools/vercel_config.py` fills in the host) and carries the same security headers. The browser still sees one origin, so the session cookie and CSRF work unchanged. The BFF reads the client address from `x-vercel-forwarded-for` (`CLIENT_IP_HEADER`).
 - **`packages/api-client`** is generated from the OpenAPI contracts. Middleware maps service paths to BFF paths and adds the CSRF header to mutations.
 - **`packages/ui`** holds design tokens and accessible components; **`packages/analytics-sdk`** is the consent-gated, allow-listed collector.
 - **`apps/web`:** the customer area (`/app`) and the staff area (`/ops`, navigation filtered by role). Server state lives in TanStack Query, forms use React Hook Form with Zod, and charts load ECharts lazily (each has a table view).

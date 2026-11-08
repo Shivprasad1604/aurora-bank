@@ -22,4 +22,11 @@ One runbook per alert in `infra/observability/alert-rules.yml`. Each alert's `ru
 - Alertmanager: http://localhost:9093. Locally, alerts are emailed to Mailpit at http://localhost:8025.
 - Logs: `make logs`, or `docker compose logs <service>`. Logs are JSON; filter by `trace_id`.
 
+**`docker compose` in these runbooks** means the project's stack. On the VM, run once per shell (from `/opt/pbip`) so the bare command works:
+```bash
+export COMPOSE_FILE=infra/compose/docker-compose.yml:infra/compose/docker-compose.prod.yml
+export COMPOSE_PROFILES=core,obs COMPOSE_ENV_FILES=infra/compose/.env
+```
+Locally use `docker compose -f infra/compose/docker-compose.yml --env-file infra/compose/.env`. Container names are `pbip-<service>-1`.
+
 Record every page using [../incident-template.md](../incident-template.md).

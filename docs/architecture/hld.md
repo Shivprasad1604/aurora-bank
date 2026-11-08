@@ -31,7 +31,7 @@ flowchart TB
 ```mermaid
 flowchart LR
   subgraph edge[Edge]
-    web["web<br/>nginx: SPA + CSP<br/>:8000"]
+    web["web edge<br/>nginx :8000 locally, Vercel when hosted<br/>static SPA + CSP + /api, /auth proxy"]
     kc["Keycloak<br/>OIDC, TOTP"]
   end
   subgraph app[Application]

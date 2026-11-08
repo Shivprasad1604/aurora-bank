@@ -19,8 +19,8 @@
 
 ```mermaid
 flowchart LR
-  B[Browser] -- "HTTPS, cookie __Host-aurora_sid, CSRF header" --> W[nginx web :8000]
-  W --> BFF
+  B[Browser] -- "HTTPS, cookie __Host-aurora_sid, CSRF header" --> W["Vercel (hosted) or nginx (local)<br/>static app + /api, /auth proxy"]
+  W -- "HTTPS via Caddy (hosted)" --> BFF
   B -- "OIDC login (password + TOTP)" --> KC[Keycloak]
   BFF -- "user access token (server-side only)" --> PC[payments_core]
   BFF --> RE[risk_engine]
@@ -35,7 +35,8 @@ flowchart LR
 ```
 
 Boundaries:
-- **TB1:** browser ↔ edge.
+- **TB1:** browser ↔ edge (Vercel when hosted, nginx locally).
+- **TB1b (hosted only):** Vercel's proxy ↔ the VM's public `api.` host. TLS is terminated by Caddy; the host name is discoverable, so the BFF must not trust anything about this hop beyond what it verifies itself.
 - **TB2:** edge/BFF ↔ services.
 - **TB3:** service ↔ service.
 - **TB4:** services ↔ data stores.
@@ -53,9 +54,10 @@ Boundaries:
 | S | Session hijack via XSS or token theft | No tokens in the browser. Session cookie `__Host-aurora_sid` is HttpOnly, Secure, SameSite=Strict. CSP `script-src 'self'`. Idle timeout 15 min, absolute 8 h. | `bff/sessions.py`; `infra/nginx/default.conf`; BFF session tests |
 | T | CSRF on money movement | SameSite=Strict, plus a per-session CSRF token required on every mutation | BFF CSRF tests (`services/bff/tests`) |
 | T | Replay or double submit of payments | `Idempotency-Key` required on money movement, payee adds and case actions. Same key + different body → 409. | `test_transfers.py::test_50_concurrent_creates_same_key` (UC04-AC1) |
-| I | Clickjacking; referrer leaks | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer` | nginx config |
+| I | Clickjacking; referrer leaks | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer` | `vercel.json` headers (hosted), nginx config (local); test: `test_vercel_config.py` |
 | I | PII in analytics | SDK allow-lists events and keys; the collector re-validates and drops anything else; nothing is stored without ANALYTICS consent | `packages/analytics-sdk` tests; `test_collect_privacy.py` |
 | D | Request floods | Per-session token buckets (default 300/min; transfers 10/min; assistant 20/min and 100/day) | `bff/ratelimit.py` |
+| S / D | A forged `X-Forwarded-For` evades the per-IP login limit | The BFF reads the client address from a header the outermost proxy overwrites (`CLIENT_IP_HEADER`: `x-vercel-forwarded-for` when hosted); nginx sets `X-Forwarded-For` to the real peer locally; if the configured header is missing the socket peer is used. The password defence itself is Keycloak's brute-force lockout, independent of this limit. | `test_client_ip_uses_the_header_the_trusted_proxy_overwrites` |
 
 ### TB2 BFF ↔ services, and TB7 staff ↔ ops
 
@@ -117,3 +119,6 @@ See [llm-risks.md](llm-risks.md). In summary:
 5. **The LLM provider sees redacted prompts.** Use a provider with a no-retention agreement in production.
 6. **One application database role for all services.** Schemas separate the data, and code layering plus import-linter keep each service on its own schema. However, a compromised service could read or modify another service's tables. The planned hardening is a role per service, each granted only its own schemas, with `pbip_app` revoked. This is tracked under "Blocked / deferred" in `docs/PROGRESS.md`.
 7. **Callback signatures carry no timestamp.** Replays cannot change state, as shown above, but a timestamped signature with a 5-minute window would also bound replay traffic. A real scheme would add one.
+8. **The `api.` host is reachable without Vercel.** Anyone who learns it can call the BFF directly. Sessions, CSRF, roles, Keycloak's brute-force lockout and TLS all still apply, but a direct caller can forge `x-vercel-forwarded-for` and so evade the **per-IP login rate limit** (not the lockout). A shared secret added by Vercel is not possible with static rewrites. Mitigations if it matters: move the limit to the edge (Vercel firewall rules), or front the API with a gateway that can authenticate the proxy.
+9. **Third-party edge.** Vercel terminates the browser's TLS and sees every `/api` and `/auth` request and response, including the session cookie. That is inherent to proxying through a hosting platform; the data is synthetic here, and a real bank would keep that hop under its own control.
+10. **Free-tier availability.** One Oracle Always Free VM that the provider may reclaim if idle, with no failover.

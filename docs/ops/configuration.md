@@ -32,9 +32,11 @@ Secrets marked 🔒 must be fresh random values on the VM. The dev defaults in `
 | `LLM_PROVIDER` | intelligence | `fake` (templates over tool data), `anthropic`, or `openai_compatible` (incl. Ollama) |
 | `LLM_MODEL` / `LLM_API_KEY` 🔒 / `LLM_BASE_URL` | intelligence | Assistant model settings. Use a provider with a no-retention agreement. |
 | `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` 🔒 | grafana | Grafana login |
-| `VITE_ENV` | web build | `dev` shows the dev OTP inbox in the UI; release images are built with `prod` |
-| `PBIP_DOMAIN`, `ACME_EMAIL` | VM | Public domain and certificate notices (Caddy) |
-| `GHCR_OWNER`, `PBIP_TAG` | VM | Image owner and release tag (`deploy.sh` sets the tag) |
+| `VITE_ENV` | web build | `dev` shows the dev OTP inbox in the UI; the Vercel build (`vercel.json`) forces `prod` |
+| `PBIP_DOMAIN` | VM | Base host of the VM; `api.`, `auth.`, `mail.`, `grafana.` subdomains (use `<ip-with-dashes>.sslip.io` for a bare IP) |
+| `PBIP_APP_URL` | VM | The Vercel URL. Becomes the BFF's `PUBLIC_BASE_URL` (OIDC redirect, cookie origin) and Keycloak's redirect and logout URIs |
+| `OIDC_PUBLIC_HOSTNAME` | VM | Keycloak as seen by the browser (`https://auth.<PBIP_DOMAIN>`) |
+| `ACME_EMAIL` | VM | Let's Encrypt notices (Caddy) |
 | `MAIL_BASIC_AUTH_HASH` | VM | bcrypt hash protecting the demo mailbox |
 | `PBIP_BACKUP_DIR` / `PBIP_BACKUP_KEEP` / `PBIP_BACKUP_REMOTE` | backup.sh | Backup location, retention (14) and optional rclone remote |
 
@@ -47,6 +49,7 @@ These are set by compose from the variables above, or left at their defaults.
 | `session_idle_seconds` / `session_absolute_seconds` | bff | 900 / 28,800 | 15 min idle, 8 h absolute |
 | `cookie_secure` | bff | true | `__Host-` cookies need Secure (browsers allow it on localhost) |
 | `upstream_timeout_s` | bff | 15 s | Per-call timeout to the services (long enough for assistant turns) |
+| `client_ip_header` (`CLIENT_IP_HEADER`) | bff | empty (first `X-Forwarded-For`); `x-vercel-forwarded-for` hosted | Header the outermost proxy overwrites with the real client IP, used for the per-IP login limit. Missing header → socket peer |
 | `risk_timeout_ms` | payments_core | 150 | Above this the fail-safe policy decides (SPEC 13.5) |
 | `risk_client` | payments_core | `http` | `http` uses the real engine with breaker and fail-safe; `fake` is for tests and dev without an engine. Never use `fake` on the VM. |
 | `hold_ttl_days`, `idempotency_ttl_hours` | payments_core | 7 days / 24 h | Expiry of funds holds and idempotency records |

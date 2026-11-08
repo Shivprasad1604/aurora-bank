@@ -1,8 +1,10 @@
-# TLS (automatic ACME certificates) and security headers for the VM. Domains:
-#   {$PBIP_DOMAIN}          web app (nginx → BFF)
-#   auth.{$PBIP_DOMAIN}     Keycloak (login + MFA)
+# TLS (automatic ACME certificates) for the backend on the VM. The React app is on Vercel, which
+# proxies /api and /auth to the "api." host below. Hostnames derive from PBIP_DOMAIN: with a bare
+# IP use sslip.io (e.g. 203-0-113-7.sslip.io), which resolves any subdomain to that IP for free.
+#   api.{$PBIP_DOMAIN}      BFF (called only by Vercel's proxy; the browser never sees this host)
+#   auth.{$PBIP_DOMAIN}     Keycloak (the browser is sent here to sign in, with password + TOTP)
 #   grafana.{$PBIP_DOMAIN}  dashboards (Grafana login)
-#   mail.{$PBIP_DOMAIN}     demo mailbox (basic auth)
+#   mail.{$PBIP_DOMAIN}     demo mailbox with the OTP emails (basic auth)
 {
 	email {$ACME_EMAIL}
 }
@@ -12,10 +14,17 @@
 	header -Server
 }
 
-{$PBIP_DOMAIN} {
+api.{$PBIP_DOMAIN} {
 	import hsts
-	encode gzip
-	reverse_proxy web:8000
+	# Nothing is cached here and streams (transfer status, assistant answers) must not be
+	# buffered: flush every write. Client headers such as X-Vercel-Forwarded-For pass through
+	# untouched; Caddy replaces X-Forwarded-For, which is why the BFF reads Vercel's header.
+	reverse_proxy bff:8080 {
+		flush_interval -1
+		transport http {
+			read_timeout 330s
+		}
+	}
 }
 
 auth.{$PBIP_DOMAIN} {

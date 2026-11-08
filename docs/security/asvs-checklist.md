@@ -95,7 +95,7 @@ Re-review this checklist when a PR changes authentication, sessions, access cont
 
 | ID | Requirement | Status | Evidence |
 |---|---|---|---|
-| 9.1.1 | TLS for all client connections | ✅ (VM) / ➖ (local) | Caddy terminates TLS on the VM (automatic certificates; HSTS header in `infra/deploy/Caddyfile`). Local development is plain HTTP on localhost. |
+| 9.1.1 | TLS for all client connections | ✅ (VM) / ➖ (local) | Vercel serves the app over HTTPS with HSTS; Caddy terminates TLS for the `api.` and `auth.` hosts on the VM (automatic certificates; HSTS in `infra/deploy/Caddyfile`). Local development is plain HTTP on localhost. |
 | 9.2.x | Internal connections | 🟡 | Services talk over the private Docker network without TLS; acceptable on a single host and documented in the deployment guide |
 
 ## V10 Malicious code
@@ -131,8 +131,8 @@ Re-review this checklist when a PR changes authentication, sessions, access cont
 |---|---|---|---|
 | 14.2.1 | Components up to date | ✅ | Dependabot; scans in CI |
 | 14.3.2 | Debug modes off in production | ✅ | `ENV=prod` disables the dev OTP inbox and dev routes; the production compose has no dev tools |
-| 14.4.3 | Content-Security-Policy | ✅ | `script-src 'self'`, `frame-ancestors 'none'` (nginx) |
-| 14.4.4 | `X-Content-Type-Options: nosniff` | ✅ | nginx and BFF |
-| 14.4.5 | HSTS | ✅ (VM) | Caddy adds `Strict-Transport-Security` |
+| 14.4.3 | Content-Security-Policy | ✅ | `script-src 'self'`, `frame-ancestors 'none'` (`vercel.json` hosted, nginx local) |
+| 14.4.4 | `X-Content-Type-Options: nosniff` | ✅ | Vercel headers, nginx and BFF |
+| 14.4.5 | HSTS | ✅ (hosted) | Vercel (`vercel.json`) and Caddy add `Strict-Transport-Security` |
 | 14.4.6 | Referrer-Policy | ✅ | `no-referrer` |
 | 14.5.x | HTTP request header validation | ✅ | Host-only cookie, SameSite=Strict, CSRF header check |

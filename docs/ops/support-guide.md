@@ -28,8 +28,8 @@ The id appears in the BFF log, the service log, the event headers and the audit 
 ## Platform checks (on-call)
 - **Health:**
   - `docker compose ps`: every service should be `healthy`;
-  - `curl -s localhost:8000/healthz` reaches nginx;
-  - `/auth/me` returns 401 when nginx, the BFF and Redis are all up.
+  - locally, `curl -s localhost:8000/healthz` reaches nginx; hosted, open the Vercel URL;
+  - `/auth/me` returns 401 (signed out) when the edge, the BFF and Redis are all up: `https://<app>.vercel.app/auth/me` hosted, `localhost:8000/auth/me` locally.
 - **Ledger integrity:** `docker compose exec payments-worker python -m payments_core.workers reconcile` prints the counts and exits with 1 on any break. See [runbooks/reconciliation-break.md](runbooks/reconciliation-break.md).
 - **Audit chain:** in **Ops → Audit log**, click **Verify chain** (compliance officer or supervisor). It recomputes the hash chain over every audit event and reports the first broken link, if any. The API is `POST /api/ops/audit/verify`.
 - **Drift report on demand:** `docker compose exec risk-worker python -m risk_engine.workers drift`.

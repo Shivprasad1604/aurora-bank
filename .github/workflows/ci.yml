@@ -1,8 +1,9 @@
 name: ci
 
 # SPEC §23: lint/types → unit+property → integration+API → security → images (Trivy, SBOM) →
-# ML smoke → on main: push signed images to GHCR, full stack in the runner, smoke + Playwright
-# critical subset + ZAP baseline. Reports are uploaded as artefacts.
+# ML smoke → on main: full stack in the runner, smoke + Playwright critical subset + ZAP baseline.
+# Reports are uploaded as artefacts. Nothing is pushed to a registry: the free arm64 VM builds its
+# own images (ADR 0019), so CI only scans and inventories the amd64 build of the same Dockerfiles.
 on:
   pull_request:
   push:
@@ -93,8 +94,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
-      id-token: write # keyless cosign signing on main
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -119,24 +118,6 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with: {name: sbom, path: sbom/}
-      - name: Push to GHCR and sign (main only)
-        if: github.ref == 'refs/heads/main'
-        env:
-          OWNER: ${{ github.repository_owner }}
-        run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          curl -fsSL -o /usr/local/bin/cosign https://github.com/sigstore/cosign/releases/download/v2.4.1/cosign-linux-amd64
-          chmod +x /usr/local/bin/cosign
-          owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
-          for i in $IMAGES; do
-            for tag in "sha-${GITHUB_SHA::12}" main; do
-              docker tag "pbip/$i:ci" "ghcr.io/$owner/pbip-$i:$tag"
-              docker push "ghcr.io/$owner/pbip-$i:$tag"
-            done
-            digest=$(docker inspect --format='{{index .RepoDigests 0}}' "ghcr.io/$owner/pbip-$i:main")
-            cosign sign --yes "$digest"
-            cosign attest --yes --type spdxjson --predicate "sbom/$i.spdx.json" "$digest"
-          done
 
   ml-smoke:
     runs-on: ubuntu-latest

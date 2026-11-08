@@ -1,78 +1,43 @@
 name: deploy
 
-# SPEC §23: on tag v* (or manually), deploy that release to the VM over SSH:
-# verify signatures → pull → migrate → restart service by service → smoke → roll back to the
-# previous tag automatically if anything fails. Images must already exist in GHCR (ci.yml on main
-# pushes `sha-*` and `main`; tag-release.yml below re-tags the commit's images as the version).
+# ADR 0019: deploy the backend to the VM over SSH (the VM builds its own arm64 images, runs the
+# migrations, restarts services one by one, smoke-tests through Caddy and rolls back on failure).
+# The React app deploys itself: connect this repository to a Vercel project and every push to the
+# production branch builds it (vercel.json holds the proxy rules; see docs/ops/deployment.md).
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Release tag to deploy (e.g. v1.2.0); use the previous tag to roll back"
+      ref:
+        description: "Git ref to deploy (a tag or commit); use an older one to roll back"
         required: true
+        default: "origin/main"
 
 permissions:
   contents: read
-  packages: write
-  id-token: write
 
 concurrency:
   group: deploy-production
   cancel-in-progress: false
 
-env:
-  IMAGES: payments-core risk-engine intelligence bff web
-
 jobs:
-  release-images:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Tag the commit's signed images with the release version
-        env:
-          OWNER: ${{ github.repository_owner }}
-        run: |
-          owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          curl -fsSL -o /usr/local/bin/cosign https://github.com/sigstore/cosign/releases/download/v2.4.1/cosign-linux-amd64
-          chmod +x /usr/local/bin/cosign
-          for i in $IMAGES; do
-            src="ghcr.io/$owner/pbip-$i:sha-${GITHUB_SHA::12}"
-            docker buildx imagetools create -t "ghcr.io/$owner/pbip-$i:${GITHUB_REF_NAME}" "$src"
-            cosign sign --yes "ghcr.io/$owner/pbip-$i@$(docker buildx imagetools inspect "$src" --format '{{json .Manifest.Digest}}' | tr -d '"')"
-          done
-
   deploy:
-    needs: [release-images]
-    if: always() && (needs.release-images.result == 'success' || needs.release-images.result == 'skipped')
     runs-on: ubuntu-latest
-    environment: production # requires approval (branch protection docs)
-    env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    environment: production # configure required reviewers on this environment
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.TAG }}
       - name: Configure SSH
         env:
           SSH_KEY: ${{ secrets.VM_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
-          echo "$SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          echo "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
           echo "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-      - name: Copy deployment files (compose, Caddy, observability, scripts)
+      - name: Deploy on the VM (rolls back on failure)
         env:
           HOST: ${{ secrets.VM_HOST }}
-        run: |
-          rsync -az --delete --relative \
-            infra/compose/docker-compose.yml infra/compose/docker-compose.prod.yml \
-            infra/deploy infra/observability infra/keycloak/aurora-realm.json infra/postgres \
-            "pbip@$HOST:/opt/pbip/"
-      - name: Deploy ${{ env.TAG }} (rolls back on failure)
-        env:
-          HOST: ${{ secrets.VM_HOST }}
-          OWNER: ${{ github.repository_owner }}
-        run: ssh "pbip@$HOST" "OWNER='$OWNER' bash /opt/pbip/infra/deploy/deploy.sh '$TAG'"
+          VM_USER: ${{ secrets.VM_USER }}
+          REF: ${{ github.event.inputs.ref || github.ref_name }}
+        run: ssh "$VM_USER@$HOST" "cd /opt/pbip && infra/deploy/deploy.sh '$REF'"
