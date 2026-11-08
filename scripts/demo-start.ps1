@@ -5,7 +5,7 @@ $ErrorActionPreference = "Continue"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 # Tools installed with pip/winget/npm are not always on the PATH of a fresh window.
-$env:Path = "$env:APPDATA\Python\Python310\Scripts;$env:LOCALAPPDATA\Microsoft\WinGet\Links;$env:APPDATA\npm;$env:Path"
+$env:Path = "$env:APPDATA\Python\Python310\Scripts;$env:LOCALAPPDATA\Microsoft\WinGet\Links;$env:APPDATA\npm;${env:ProgramFiles(x86)}\cloudflared;$env:ProgramFiles\cloudflared;$env:Path"
 
 function Test-Docker { docker info *> $null; return ($LASTEXITCODE -eq 0) }
 
