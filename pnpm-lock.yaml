@@ -21,7 +21,7 @@ importers:
         version: 6.17.0
       '@vitest/coverage-v8':
         specifier: ~3.2.7
-        version: 3.2.7(vitest@3.2.7(@types/node@26.6.6)(jsdom@25.0.1))
+        version: 3.2.7(vitest@3.2.7(@types/node@26.6.11)(jsdom@25.0.1))
       eslint:
         specifier: ^9.17.0
         version: 9.39.5
@@ -97,10 +97,10 @@ importers:
         version: 18.3.7(@types/react@18.3.31)
       '@vitejs/plugin-react':
         specifier: ^4.3.4
-        version: 4.7.0(vite@6.4.5(@types/node@26.6.6))
+        version: 4.7.0(vite@6.4.5(@types/node@26.6.11))
       chrome-launcher:
         specifier: ^1
-        version: 1.2.2
+        version: 1.2.3
       jsdom:
         specifier: ^25.0.1
         version: 25.0.1
@@ -115,10 +115,10 @@ importers:
         version: 5.9.3
       vite:
         specifier: ^6.4.5
-        version: 6.4.5(@types/node@26.6.6)
+        version: 6.4.5(@types/node@26.6.11)
       vitest:
         specifier: ^3.2.7
-        version: 3.2.7(@types/node@26.6.6)(jsdom@25.0.1)
+        version: 3.2.7(@types/node@26.6.11)(jsdom@25.0.1)
 
   packages/analytics-sdk:
     devDependencies:
@@ -130,7 +130,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^3.2.7
-        version: 3.2.7(@types/node@26.6.6)(jsdom@25.0.1)
+        version: 3.2.7(@types/node@26.6.11)(jsdom@25.0.1)
 
   packages/api-client:
     dependencies:
@@ -146,7 +146,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^3.2.7
-        version: 3.2.7(@types/node@26.6.6)(jsdom@25.0.1)
+        version: 3.2.7(@types/node@26.6.11)(jsdom@25.0.1)
 
   packages/ui:
     dependencies:
@@ -186,7 +186,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^3.2.7
-        version: 3.2.7(@types/node@26.6.6)(jsdom@25.0.1)
+        version: 3.2.7(@types/node@26.6.11)(jsdom@25.0.1)
 
 packages:
 
@@ -282,6 +282,10 @@ packages:
 
   '@babel/runtime@7.29.10':
     resolution: {integrity: sha512-NpugTzbKgGrNe45Ui32cN8vCFFMxVtP/9rtfwv0nP5FRDAjvYBxJcLVpYA9mr1jxP6cnIT7x9LUzuDTbWYYNRA==}
+    engines: {node: '>=6.9.0'}
+
+  '@babel/runtime@7.29.16':
+    resolution: {integrity: sha512-LKBjGopxrQE0aFucNL69OyyyF143MOWUULEOftU3oCgyD35Sy84UUpVnt/sNvTb7ZmCyALSt7om+fojlW35zYQ==}
     engines: {node: '>=6.9.0'}
 
   '@babel/template@7.29.7':
@@ -1305,8 +1309,8 @@ packages:
   '@types/mysql@2.15.26':
     resolution: {integrity: sha512-DSLCOXhkvfS5WNNPbfn2KdICAmk8lLc+/PNvnPnF7gOdMZCxopXduqv0OQ13y/yA/zXTSikZZqVgybUxOEg6YQ==}
 
-  '@types/node@26.6.6':
-    resolution: {integrity: sha512-MzQj+8Kx3XI40OmUAE6Qoh58ZMNstNNMwn2nfd3qWsfe7nDNSqJNzes4njhz6AHwrSHOffSLwXU6yb474Q4aog==}
+  '@types/node@26.6.11':
+    resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
 
   '@types/pg-pool@2.0.6':
     resolution: {integrity: sha512-TaAUE5rq2VQYxab5Ts7WZhKNmuN78Q6PiFonTDdpbx8a1H0M1vhy3rhiMjl+e2iHmogyMw7jZF4FrE6eJUy5HQ==}
@@ -1714,8 +1718,8 @@ packages:
     resolution: {integrity: sha512-PAJdDJusoxnwm1VwW07VWwUN1sl7smmC3OKggvndJFadxxDRyFJBX/ggnu/KE4kQAB7a3Dp8f/YXC1FlUprWmA==}
     engines: {node: '>= 16'}
 
-  chrome-launcher@1.2.2:
-    resolution: {integrity: sha512-sI90u5qf3854bTrWsQMMdsQfSjjMbeSn7QtxVb9zrikf+QgMfHQ71KepHW7ZfixQKrDlAFKb+qnVlSR+xepBzw==}
+  chrome-launcher@1.2.3:
+    resolution: {integrity: sha512-IpQuNUYnpXXq3VBRJInM7zTZDiAp/cu+zy0X74NjyQtFcZIQBbI64i0PYQO25wNwgmgw2cPBYitVmFz53N11Rg==}
     engines: {node: '>=12.13.0'}
     hasBin: true
 
@@ -3293,6 +3297,7 @@ packages:
 
   tldts-core@7.4.20:
     resolution: {integrity: sha512-C630TWXZCZmLq0F2bW4QqwnaaxCQ/svpAqvJwnC4JvgEM5ohhBnGsEzTLSOXcN+xjz+kEaHS5uoWIw2klnqd0A==}
+    deprecated: Partial release, see https://github.com/remusao/tldts/issues/2735. Use >=7.4.22.
 
   tldts-icann@7.4.19:
     resolution: {integrity: sha512-lnGUR5BZm5UpNDYMBFGAr9pxS2RTUr/euXuJ9o1irR+zKhsBAFUn7quHoZt8UP/eIwykp4ye5f56bCjMBytbTg==}
@@ -3736,6 +3741,8 @@ snapshots:
       '@babel/helper-plugin-utils': 7.29.7
 
   '@babel/runtime@7.29.10': {}
+
+  '@babel/runtime@7.29.16': {}
 
   '@babel/template@7.29.7':
     dependencies:
@@ -4671,7 +4678,7 @@ snapshots:
       '@stoplight/spectral-rulesets': 1.23.0
       '@stoplight/spectral-runtime': 1.1.6
       '@stoplight/types': 13.20.0
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
       pony-cause: 1.1.1
       rollup: 2.80.0
       tslib: 2.9.1
@@ -4688,7 +4695,7 @@ snapshots:
       '@stoplight/spectral-runtime': 1.1.6
       '@stoplight/types': 13.20.0
       '@stoplight/yaml': 4.2.3
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
       ajv: 8.20.0
       ast-types: 0.14.2
       astring: 1.9.0
@@ -4775,7 +4782,7 @@ snapshots:
   '@testing-library/dom@10.4.2':
     dependencies:
       '@babel/code-frame': 7.29.7
-      '@babel/runtime': 7.29.10
+      '@babel/runtime': 7.29.16
       '@types/aria-query': 5.0.4
       aria-query: 5.3.0
       dom-accessibility-api: 0.5.16
@@ -4839,13 +4846,13 @@ snapshots:
 
   '@types/connect@3.4.38':
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
 
   '@types/deep-eql@4.0.2': {}
 
   '@types/es-aggregate-error@1.0.6':
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
 
   '@types/estree@0.0.39': {}
 
@@ -4857,9 +4864,9 @@ snapshots:
 
   '@types/mysql@2.15.26':
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
 
-  '@types/node@26.6.6':
+  '@types/node@26.6.11':
     dependencies:
       undici-types: 8.9.0
 
@@ -4869,7 +4876,7 @@ snapshots:
 
   '@types/pg@8.6.1':
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
       pg-protocol: 1.16.1
       pg-types: 2.2.0
 
@@ -4890,13 +4897,13 @@ snapshots:
 
   '@types/tedious@4.0.14':
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
 
   '@types/urijs@1.19.26': {}
 
   '@types/yauzl@2.10.3':
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
     optional: true
 
   '@typescript-eslint/eslint-plugin@8.72.1(@typescript-eslint/parser@8.72.1(eslint@9.39.5)(typescript@5.9.3))(eslint@9.39.5)(typescript@5.9.3)':
@@ -4990,7 +4997,7 @@ snapshots:
       '@typescript-eslint/types': 8.72.1
       eslint-visitor-keys: 5.0.1
 
-  '@vitejs/plugin-react@4.7.0(vite@6.4.5(@types/node@26.6.6))':
+  '@vitejs/plugin-react@4.7.0(vite@6.4.5(@types/node@26.6.11))':
     dependencies:
       '@babel/core': 7.29.7
       '@babel/plugin-transform-react-jsx-self': 7.29.7(@babel/core@7.29.7)
@@ -4998,11 +5005,11 @@ snapshots:
       '@rolldown/pluginutils': 1.0.0-beta.27
       '@types/babel__core': 7.20.5
       react-refresh: 0.17.0
-      vite: 6.4.5(@types/node@26.6.6)
+      vite: 6.4.5(@types/node@26.6.11)
     transitivePeerDependencies:
       - supports-color
 
-  '@vitest/coverage-v8@3.2.7(vitest@3.2.7(@types/node@26.6.6)(jsdom@25.0.1))':
+  '@vitest/coverage-v8@3.2.7(vitest@3.2.7(@types/node@26.6.11)(jsdom@25.0.1))':
     dependencies:
       '@ampproject/remapping': 2.3.0
       '@bcoe/v8-coverage': 1.0.2
@@ -5017,7 +5024,7 @@ snapshots:
       std-env: 3.10.0
       test-exclude: 7.0.2
       tinyrainbow: 2.0.0
-      vitest: 3.2.7(@types/node@26.6.6)(jsdom@25.0.1)
+      vitest: 3.2.7(@types/node@26.6.11)(jsdom@25.0.1)
     transitivePeerDependencies:
       - supports-color
 
@@ -5029,13 +5036,13 @@ snapshots:
       chai: 5.3.3
       tinyrainbow: 2.0.0
 
-  '@vitest/mocker@3.2.7(vite@6.4.5(@types/node@26.6.6))':
+  '@vitest/mocker@3.2.7(vite@6.4.5(@types/node@26.6.11))':
     dependencies:
       '@vitest/spy': 3.2.7
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 6.4.5(@types/node@26.6.6)
+      vite: 6.4.5(@types/node@26.6.11)
 
   '@vitest/pretty-format@3.2.7':
     dependencies:
@@ -5312,9 +5319,9 @@ snapshots:
 
   check-error@2.1.3: {}
 
-  chrome-launcher@1.2.2:
+  chrome-launcher@1.2.3:
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
       escape-string-regexp: 4.0.0
       is-wsl: 2.2.0
       lighthouse-logger: 2.0.2
@@ -6319,7 +6326,7 @@ snapshots:
       '@paulirish/trace_engine': 0.0.59
       '@sentry/node': 9.47.2
       axe-core: 4.14.0
-      chrome-launcher: 1.2.2
+      chrome-launcher: 1.2.3
       configstore: 7.1.0
       csp_evaluator: 1.1.5
       devtools-protocol: 0.0.1507524
@@ -6965,7 +6972,7 @@ snapshots:
 
   speedline-core@1.4.3:
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
       image-ssim: 0.2.0
       jpeg-js: 0.4.4
 
@@ -7253,13 +7260,13 @@ snapshots:
     dependencies:
       builtins: 1.0.3
 
-  vite-node@3.2.4(@types/node@26.6.6):
+  vite-node@3.2.4(@types/node@26.6.11):
     dependencies:
       cac: 6.7.14
       debug: 4.4.3(supports-color@10.2.2)
       es-module-lexer: 1.7.0
       pathe: 2.0.3
-      vite: 6.4.5(@types/node@26.6.6)
+      vite: 6.4.5(@types/node@26.6.11)
     transitivePeerDependencies:
       - '@types/node'
       - jiti
@@ -7274,7 +7281,7 @@ snapshots:
       - tsx
       - yaml
 
-  vite@6.4.5(@types/node@26.6.6):
+  vite@6.4.5(@types/node@26.6.11):
     dependencies:
       esbuild: 0.25.12
       fdir: 6.5.0(picomatch@4.0.7)
@@ -7283,14 +7290,14 @@ snapshots:
       rollup: 4.67.4
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
       fsevents: 2.3.3
 
-  vitest@3.2.7(@types/node@26.6.6)(jsdom@25.0.1):
+  vitest@3.2.7(@types/node@26.6.11)(jsdom@25.0.1):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/expect': 3.2.7
-      '@vitest/mocker': 3.2.7(vite@6.4.5(@types/node@26.6.6))
+      '@vitest/mocker': 3.2.7(vite@6.4.5(@types/node@26.6.11))
       '@vitest/pretty-format': 3.2.7
       '@vitest/runner': 3.2.7
       '@vitest/snapshot': 3.2.7
@@ -7308,11 +7315,11 @@ snapshots:
       tinyglobby: 0.2.17
       tinypool: 2.2.0
       tinyrainbow: 2.0.0
-      vite: 6.4.5(@types/node@26.6.6)
-      vite-node: 3.2.4(@types/node@26.6.6)
+      vite: 6.4.5(@types/node@26.6.11)
+      vite-node: 3.2.4(@types/node@26.6.11)
       why-is-node-running: 2.3.0
     optionalDependencies:
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
       jsdom: 25.0.1
     transitivePeerDependencies:
       - jiti
